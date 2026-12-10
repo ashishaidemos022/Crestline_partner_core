@@ -1,5 +1,6 @@
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { fmtUSD } from '../../lib/format'
+import { useT } from '../../i18n/I18nProvider'
 
 const COLORS: Record<string, string> = {
   auto: '#b65433',     // rust
@@ -12,6 +13,7 @@ export function LobDonut({
 }: {
   data: { name: string; value: number }[]
 }) {
+  const t = useT()
   const total = data.reduce((a, r) => a + r.value, 0)
   return (
     <div style={{ position: 'relative', width: '100%', height: 220 }}>
@@ -75,7 +77,7 @@ export function LobDonut({
             fontWeight: 700,
           }}
         >
-          Written Premium
+          {t('shared.charts.writtenPremium')}
         </div>
       </div>
     </div>

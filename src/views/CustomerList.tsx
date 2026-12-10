@@ -9,6 +9,7 @@ import { Badge } from '../components/shared/Badge'
 import { Avatar } from '../components/shared/Avatar'
 import { fmtUSD, fmtPhone } from '../lib/format'
 import { useSessionAgent } from '../hooks/useSessionAgent'
+import { useT } from '../i18n/I18nProvider'
 
 const STATES = ['TX', 'CO', 'FL', 'WA', 'AZ']
 const PAGE_SIZE = 25
@@ -28,6 +29,7 @@ export function CustomerList() {
   const [onlyClaims, setOnlyClaims] = useState(false)
   const [page, setPage] = useState(0)
   const { isAdmin } = useSessionAgent()
+  const t = useT()
 
   useEffect(() => {
     let ignore = false
@@ -98,7 +100,7 @@ export function CustomerList() {
               boxShadow: '0 10px 24px rgba(182, 84, 51, 0.28)',
             }}
           >
-            <UserPlus size={14} /> Add customer
+            <UserPlus size={14} /> {t('customers.addCustomer')}
           </Link>
         </div>
       )}
@@ -118,7 +120,7 @@ export function CustomerList() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search customers by name, email, phone…"
+            placeholder={t('customers.searchPlaceholder')}
             style={{
               background: 'transparent',
               border: 0,
@@ -141,7 +143,7 @@ export function CustomerList() {
             fontSize: 13,
           }}
         >
-          <option value="ALL">All States</option>
+          <option value="ALL">{t('customers.allStates')}</option>
           {STATES.map((s) => (
             <option key={s} value={s}>
               {s}
@@ -149,10 +151,10 @@ export function CustomerList() {
           ))}
         </select>
         <ToggleChip active={onlyDelinquent} onClick={() => setOnlyDelinquent((v) => !v)}>
-          Delinquent
+          {t('customers.filters.delinquent')}
         </ToggleChip>
         <ToggleChip active={onlyClaims} onClick={() => setOnlyClaims((v) => !v)}>
-          Open claim
+          {t('customers.filters.openClaim')}
         </ToggleChip>
       </div>
 
@@ -171,12 +173,12 @@ export function CustomerList() {
             textTransform: 'uppercase',
           }}
         >
-          <div>Customer</div>
-          <div>Location</div>
-          <div>Contact</div>
-          <div>Policies</div>
-          <div>Billing</div>
-          <div>Claims</div>
+          <div>{t('customers.columns.customer')}</div>
+          <div>{t('customers.columns.location')}</div>
+          <div>{t('customers.columns.contact')}</div>
+          <div>{t('customers.columns.policies')}</div>
+          <div>{t('customers.columns.billing')}</div>
+          <div>{t('customers.columns.claims')}</div>
           <div />
         </div>
         {paged.map((r) => {
@@ -230,8 +232,8 @@ export function CustomerList() {
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                {policyTypes.map((t) => (
-                  <Badge key={t} variant={t} size="xs" />
+                {policyTypes.map((pt) => (
+                  <Badge key={pt} variant={pt} size="xs" />
                 ))}
                 {policyTypes.length === 0 && <span style={{ color: 'var(--text-muted)' }}>—</span>}
               </div>
@@ -250,7 +252,7 @@ export function CustomerList() {
               <div>
                 {openClaims > 0 ? (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--red)' }}>
-                    <AlertTriangle size={12} /> {openClaims} open
+                    <AlertTriangle size={12} /> {t('customers.openClaims', { n: openClaims })}
                   </span>
                 ) : (
                   <span style={{ color: 'var(--text-muted)' }}>—</span>
@@ -263,10 +265,10 @@ export function CustomerList() {
           )
         })}
         {!loading && filtered.length === 0 && (
-          <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-dim)' }}>No customers match.</div>
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-dim)' }}>{t('customers.empty')}</div>
         )}
         {loading && (
-          <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-dim)' }}>Loading…</div>
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-dim)' }}>{t('common.status.loading')}</div>
         )}
         {!loading && total > 0 && (
           <div
@@ -281,17 +283,17 @@ export function CustomerList() {
             }}
           >
             <span>
-              Showing {pageStart + 1}–{Math.min(pageStart + PAGE_SIZE, total)} of {total}
+              {t('customers.pagination.showing', { from: pageStart + 1, to: Math.min(pageStart + PAGE_SIZE, total), total })}
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <PageButton disabled={currentPage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
-                <ChevronLeft size={14} /> Prev
+                <ChevronLeft size={14} /> {t('customers.pagination.prev')}
               </PageButton>
               <span style={{ minWidth: 90, textAlign: 'center' }}>
-                Page {currentPage + 1} of {pageCount}
+                {t('customers.pagination.page', { page: currentPage + 1, count: pageCount })}
               </span>
               <PageButton disabled={currentPage >= pageCount - 1} onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}>
-                Next <ChevronRight size={14} />
+                {t('customers.pagination.next')} <ChevronRight size={14} />
               </PageButton>
             </div>
           </div>

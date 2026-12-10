@@ -1,4 +1,20 @@
 import { format, formatDistanceToNowStrict, differenceInDays, parseISO } from 'date-fns'
+import { es as esLocale } from 'date-fns/locale'
+import type { Locale } from '../i18n/config'
+
+// UI language for date formatting. Set by I18nProvider on every render.
+// Numbers and currency stay en-US: amounts are USD for a US carrier.
+let currentLocale: Locale = 'en'
+export function setFormatLocale(locale: Locale) {
+  currentLocale = locale
+}
+
+// Spanish puts the day first and uses a 24-hour clock.
+const ES_PATTERNS: Record<string, string> = {
+  'MMM d, yyyy': 'd MMM yyyy',
+  'MMM d': 'd MMM',
+  'h:mm a': 'H:mm',
+}
 
 export const fmtUSD = (n: number | string | null | undefined, opts: Intl.NumberFormatOptions = {}) => {
   if (n === null || n === undefined || n === '') return '—'
@@ -25,6 +41,9 @@ export const fmtInt = (n: number | string | null | undefined) => {
 export const fmtDate = (iso: string | null | undefined, pattern = 'MMM d, yyyy') => {
   if (!iso) return '—'
   try {
+    if (currentLocale === 'es') {
+      return format(parseISO(iso), ES_PATTERNS[pattern] ?? pattern, { locale: esLocale })
+    }
     return format(parseISO(iso), pattern)
   } catch {
     return iso
@@ -38,6 +57,9 @@ export const fmtTime = (iso: string | null | undefined) => fmtDate(iso, 'h:mm a'
 export const fmtRel = (iso: string | null | undefined) => {
   if (!iso) return '—'
   try {
+    if (currentLocale === 'es') {
+      return `hace ${formatDistanceToNowStrict(parseISO(iso), { locale: esLocale })}`
+    }
     return `${formatDistanceToNowStrict(parseISO(iso))} ago`
   } catch {
     return iso

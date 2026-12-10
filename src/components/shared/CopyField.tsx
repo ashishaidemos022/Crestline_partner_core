@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Copy, Check } from 'lucide-react'
+import { useT } from '../../i18n/I18nProvider'
 
 export function CopyField({
   value,
@@ -13,6 +14,7 @@ export function CopyField({
   dim?: boolean
 }) {
   const [copied, setCopied] = useState(false)
+  const t = useT()
   if (!value) return <span style={{ color: 'var(--text-muted)' }}>—</span>
 
   const onCopy = async () => {
@@ -28,7 +30,7 @@ export function CopyField({
   return (
     <button
       onClick={onCopy}
-      title="Copy"
+      title={copied ? t('shared.copied') : t('shared.copy')}
       style={{
         display: 'inline-flex',
         alignItems: 'center',

@@ -11,13 +11,15 @@ import { Avatar } from '../components/shared/Avatar'
 import { CopyField } from '../components/shared/CopyField'
 import { SectionHeader } from '../components/shared/SectionHeader'
 import { fmtDate, fmtRel, fmtPhone, daysBetween } from '../lib/format'
+import { useI18n, useT } from '../i18n/I18nProvider'
+import type { TKey } from '../i18n/dictionaries'
 
-const COLUMNS: { key: string; label: string }[] = [
-  { key: 'reported', label: 'Reported' },
-  { key: 'assigned', label: 'Assigned' },
-  { key: 'under_investigation', label: 'Under Investigation' },
-  { key: 'estimate_pending', label: 'Estimate Pending' },
-  { key: 'closed', label: 'Closed' },
+const COLUMNS: { key: string; label: TKey }[] = [
+  { key: 'reported', label: 'claims.columns.reported' },
+  { key: 'assigned', label: 'claims.columns.assigned' },
+  { key: 'under_investigation', label: 'claims.columns.under_investigation' },
+  { key: 'estimate_pending', label: 'claims.columns.estimate_pending' },
+  { key: 'closed', label: 'claims.columns.closed' },
 ]
 
 type ClaimRow = Claim & {
@@ -27,6 +29,7 @@ type ClaimRow = Claim & {
 }
 
 export function ClaimCenter() {
+  const { t, tMaybe } = useI18n()
   const [claims, setClaims] = useState<ClaimRow[]>([])
   const [selected, setSelected] = useState<ClaimRow | null>(null)
   const [loading, setLoading] = useState(true)
@@ -80,24 +83,24 @@ export function ClaimCenter() {
       <div className="card" style={{ padding: 18, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
         <div>
           <div style={{ fontSize: 11, letterSpacing: '0.12em', color: 'var(--text-dim)', textTransform: 'uppercase' }}>
-            Open Claims
+            {t('claims.stats.openClaims')}
           </div>
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 40 }}>{open.length}</div>
         </div>
         <div>
           <div style={{ fontSize: 11, letterSpacing: '0.12em', color: 'var(--text-dim)', textTransform: 'uppercase' }}>
-            Avg Days Open
+            {t('claims.stats.avgDaysOpen')}
           </div>
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 40 }}>{avgDaysOpen}</div>
         </div>
         <div>
           <div style={{ fontSize: 11, letterSpacing: '0.12em', color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: 6 }}>
-            Loss Mix
+            {t('claims.stats.lossMix')}
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {lossTypeMix.map(([lt, n]) => (
               <Badge key={lt} variant={lt} size="xs">
-                {lt.replace(/_/g, ' ').toUpperCase()} · {n}
+                {tMaybe(`claims.lossType.${lt}`, lt.replace(/_/g, ' ')).toUpperCase()} · {n}
               </Badge>
             ))}
           </div>
@@ -135,7 +138,7 @@ export function ClaimCenter() {
                   marginBottom: 10,
                 }}
               >
-                <span>{col.label}</span>
+                <span>{t(col.label)}</span>
                 <span style={{ fontFamily: 'var(--font-mono)' }}>{grouped[col.key]?.length ?? 0}</span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -170,7 +173,7 @@ export function ClaimCenter() {
                     </div>
                     {c.adjuster_name && (
                       <div style={{ marginTop: 6, fontSize: 11, color: 'var(--text-dim)' }}>
-                        Adj: {c.adjuster_name}
+                        {t('claims.adjusterShort', { name: c.adjuster_name })}
                       </div>
                     )}
                   </motion.button>
@@ -186,7 +189,7 @@ export function ClaimCenter() {
                       borderRadius: 10,
                     }}
                   >
-                    None
+                    {t('claims.none')}
                   </div>
                 )}
               </div>
@@ -201,6 +204,7 @@ export function ClaimCenter() {
 }
 
 function ClaimDrawer({ claim, onClose }: { claim: ClaimRow; onClose: () => void }) {
+  const t = useT()
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -229,6 +233,8 @@ function ClaimDrawer({ claim, onClose }: { claim: ClaimRow; onClose: () => void 
         </div>
         <button
           onClick={onClose}
+          title={t('claims.drawer.close')}
+          aria-label={t('claims.drawer.close')}
           style={{
             background: 'transparent',
             border: 0,
@@ -241,15 +247,15 @@ function ClaimDrawer({ claim, onClose }: { claim: ClaimRow; onClose: () => void 
         </button>
       </div>
       <div style={{ marginTop: 16 }}>
-        <SectionHeader eyebrow="FNOL" title="Loss Details" />
+        <SectionHeader eyebrow={t('claims.drawer.fnol')} title={t('claims.drawer.lossDetails')} />
         <div style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.5 }}>
           {claim.loss_description ?? '—'}
         </div>
         <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 12 }}>
-          <KV label="Loss date" value={fmtDate(claim.loss_date)} />
-          <KV label="Reported" value={fmtRel(claim.created_at)} />
+          <KV label={t('claims.drawer.lossDate')} value={fmtDate(claim.loss_date)} />
+          <KV label={t('claims.drawer.reported')} value={fmtRel(claim.created_at)} />
           <KV
-            label="Location"
+            label={t('claims.drawer.location')}
             value={
               claim.loss_location ? (
                 <span>
@@ -260,13 +266,13 @@ function ClaimDrawer({ claim, onClose }: { claim: ClaimRow; onClose: () => void 
               )
             }
           />
-          <KV label="Police report" value={claim.police_report_number ? <span style={{ fontFamily: 'var(--font-mono)' }}>{claim.police_report_number}</span> : '—'} />
+          <KV label={t('claims.drawer.policeReport')} value={claim.police_report_number ? <span style={{ fontFamily: 'var(--font-mono)' }}>{claim.police_report_number}</span> : '—'} />
         </div>
       </div>
 
       {claim.adjuster_name && (
         <div style={{ marginTop: 18 }}>
-          <SectionHeader eyebrow="Staff" title="Adjuster" />
+          <SectionHeader eyebrow={t('claims.drawer.staff')} title={t('claims.drawer.adjuster')} />
           <div
             style={{
               padding: 12,
@@ -285,7 +291,7 @@ function ClaimDrawer({ claim, onClose }: { claim: ClaimRow; onClose: () => void 
             />
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 500 }}>{claim.adjuster_name}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Assigned adjuster</div>
+              <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{t('claims.drawer.assignedAdjuster')}</div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, fontSize: 11 }}>
               {claim.adjuster_phone && <CopyField value={claim.adjuster_phone} dim>{fmtPhone(claim.adjuster_phone)}</CopyField>}
@@ -296,7 +302,7 @@ function ClaimDrawer({ claim, onClose }: { claim: ClaimRow; onClose: () => void 
       )}
 
       <div style={{ marginTop: 18 }}>
-        <SectionHeader eyebrow="Related" title="Policy & Vehicle" />
+        <SectionHeader eyebrow={t('claims.drawer.related')} title={t('claims.drawer.policyAndVehicle')} />
         {claim.policy && (
           <div
             style={{
@@ -347,7 +353,7 @@ function ClaimDrawer({ claim, onClose }: { claim: ClaimRow; onClose: () => void 
             <Avatar first={claim.customer.first_name} last={claim.customer.last_name} id={claim.customer.cid} />
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 13 }}>
-                Open {claim.customer.first_name} {claim.customer.last_name} in Customer 360 →
+                {t('claims.drawer.openIn360', { name: `${claim.customer.first_name ?? ''} ${claim.customer.last_name ?? ''}`.trim() })}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
                 {claim.customer.cid.slice(0, 8)}

@@ -7,6 +7,7 @@ import { UserPlus, ArrowRight, CheckCircle2, Sparkles } from 'lucide-react'
 import { AdminGate } from './AdminGate'
 import { Badge } from '../../components/shared/Badge'
 import { fmtUSD } from '../../lib/format'
+import { useI18n } from '../../i18n/I18nProvider'
 
 type Summary = {
   customer: { cid: string; first_name: string; last_name: string; email: string; phone: string; city: string }
@@ -28,6 +29,7 @@ export function NewCustomer() {
 
 function NewCustomerForm() {
   const router = useRouter()
+  const { t, tMaybe } = useI18n()
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
@@ -48,14 +50,14 @@ function NewCustomerForm() {
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(body.error ?? 'Could not create customer')
+        setError(body.error ?? t('admin.customerForm.createFailed'))
         setLoading(false)
         return
       }
       setSummary(body.summary as Summary)
       setLoading(false)
     } catch {
-      setError('Network error — please try again')
+      setError(t('common.errors.network'))
       setLoading(false)
     }
   }
@@ -85,10 +87,10 @@ function NewCustomerForm() {
           <CheckCircle2 size={28} color="var(--green)" />
           <div style={{ flex: 1 }}>
             <div style={{ fontFamily: 'var(--font-heading)', fontSize: 20 }}>
-              {summary.customer.first_name} {summary.customer.last_name} added
+              {t('admin.customerForm.addedTitle', { name: `${summary.customer.first_name} ${summary.customer.last_name}` })}
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>
-              Synthetic policy, vehicle, billing, and payment generated. Mailing city: {summary.customer.city}.
+              {t('admin.customerForm.addedBody', { city: summary.customer.city })}
             </div>
           </div>
           <Link
@@ -109,29 +111,29 @@ function NewCustomerForm() {
               boxShadow: '0 10px 24px rgba(182, 84, 51, 0.28)',
             }}
           >
-            View customer <ArrowRight size={14} />
+            {t('admin.customerForm.viewCustomer')} <ArrowRight size={14} />
           </Link>
         </div>
 
         <div className="card" style={{ padding: 22 }}>
           <div style={{ fontSize: 11, letterSpacing: '0.14em', color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: 12 }}>
-            Generated data
+            {t('admin.customerForm.generatedData')}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <KV label="Policy" value={`${summary.policy.policy_number} · ${fmtUSD(summary.policy.premium_amount)}/yr`} />
-            <KV label="Vehicle" value={`${summary.vehicle.year} ${summary.vehicle.make} ${summary.vehicle.model}`} extra={<Badge variant={summary.vehicle.ownership} size="xs" />} />
-            <KV label="Driver DOB" value={summary.driver.date_of_birth} extra={<span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>TX {summary.driver.license_number}</span>} />
+            <KV label={t('admin.customerForm.policy')} value={`${summary.policy.policy_number} · ${t('admin.customerForm.perYear', { amount: fmtUSD(summary.policy.premium_amount) })}`} />
+            <KV label={t('admin.customerForm.vehicle')} value={`${summary.vehicle.year} ${summary.vehicle.make} ${summary.vehicle.model}`} extra={<Badge variant={summary.vehicle.ownership} size="xs" />} />
+            <KV label={t('admin.customerForm.driverDob')} value={summary.driver.date_of_birth} extra={<span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>TX {summary.driver.license_number}</span>} />
             <KV
-              label="Billing"
-              value={`${fmtUSD(summary.billing.balance)} · ${summary.billing.payment_frequency}`}
+              label={t('admin.customerForm.billing')}
+              value={`${fmtUSD(summary.billing.balance)} · ${tMaybe(`admin.frequency.${summary.billing.payment_frequency}`, summary.billing.payment_frequency)}`}
               extra={<Badge variant={summary.billing.status} size="xs" />}
             />
             <KV
-              label="Payment method"
+              label={t('admin.customerForm.paymentMethod')}
               value={`${summary.payment_method.brand ?? summary.payment_method.type} ····${summary.payment_method.last_four}`}
             />
             <KV
-              label="Last payment"
+              label={t('admin.customerForm.lastPayment')}
               value={<span style={{ fontFamily: 'var(--font-mono)' }}>{summary.payment.confirmation_number}</span>}
               extra={<Badge variant={summary.payment.status} size="xs" />}
             />
@@ -154,7 +156,7 @@ function NewCustomerForm() {
               gap: 8,
             }}
           >
-            <UserPlus size={14} /> Add another
+            <UserPlus size={14} /> {t('admin.customerForm.addAnother')}
           </button>
           <button
             onClick={() => router.push('/customers')}
@@ -168,7 +170,7 @@ function NewCustomerForm() {
               cursor: 'pointer',
             }}
           >
-            Back to customers
+            {t('admin.customerForm.backToCustomers')}
           </button>
         </div>
       </div>
@@ -195,10 +197,10 @@ function NewCustomerForm() {
           </div>
           <div>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: 24, letterSpacing: '-0.01em', lineHeight: 1.05 }}>
-              Add customer
+              {t('admin.customerForm.addTitle')}
             </div>
             <div style={{ fontSize: 11, color: 'var(--accent-deep)', letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 700, marginTop: 4 }}>
-              Admin · Demo Provisioning
+              {t('admin.customerForm.provisioning')}
             </div>
           </div>
         </div>
@@ -220,23 +222,23 @@ function NewCustomerForm() {
         >
           <Sparkles size={16} color="var(--accent-deep)" style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            Provide just identity. A TX address, auto policy, vehicle, driver, billing, and first payment will be generated automatically.
+            {t('admin.customerForm.intro')}
           </div>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Field label="First name" value={firstName} onChange={setFirstName} autoFocus required />
-            <Field label="Last name" value={lastName} onChange={setLastName} required />
+            <Field label={t('admin.customerForm.firstName')} value={firstName} onChange={setFirstName} autoFocus required />
+            <Field label={t('admin.customerForm.lastName')} value={lastName} onChange={setLastName} required />
           </div>
-          <Field label="Email" type="email" value={email} onChange={setEmail} required />
+          <Field label={t('admin.customerForm.email')} type="email" value={email} onChange={setEmail} required />
           <Field
-            label="Phone (E.164)"
+            label={t('admin.customerForm.phone')}
             value={phone}
             onChange={setPhone}
             required
             placeholder="+14155551234"
-            hint="Include country code with +. 8–15 digits."
+            hint={t('admin.customerForm.phoneHint')}
           />
 
           {error && (
@@ -276,7 +278,7 @@ function NewCustomerForm() {
               boxShadow: loading ? 'none' : '0 10px 24px rgba(182, 84, 51, 0.28)',
             }}
           >
-            {loading ? 'Generating…' : (<>Create customer <ArrowRight size={14} /></>)}
+            {loading ? t('admin.customerForm.generating') : (<>{t('admin.customerForm.create')} <ArrowRight size={14} /></>)}
           </button>
         </form>
       </div>

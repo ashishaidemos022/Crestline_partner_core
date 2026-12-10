@@ -1,6 +1,8 @@
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
+import { useT } from '../../i18n/I18nProvider'
 
 export function StateBar({ data }: { data: { state: string; count: number }[] }) {
+  const t = useT()
   const max = Math.max(1, ...data.map((d) => d.count))
   return (
     <div style={{ width: '100%', height: 220 }}>
@@ -29,7 +31,7 @@ export function StateBar({ data }: { data: { state: string; count: number }[] })
               boxShadow: '0 12px 30px rgba(42, 28, 14, 0.14)',
             }}
           />
-          <Bar dataKey="count" radius={[6, 6, 0, 0]}>
+          <Bar dataKey="count" name={t('shared.charts.policies')} radius={[6, 6, 0, 0]}>
             {data.map((d) => (
               <Cell
                 key={d.state}

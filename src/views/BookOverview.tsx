@@ -19,11 +19,13 @@ import { LobDonut } from '../components/charts/LobDonut'
 import { StateBar } from '../components/charts/StateBar'
 import { ClaimFunnel } from '../components/charts/ClaimFunnel'
 import { fmtUSD, fmtRel, daysBetween } from '../lib/format'
+import { useI18n } from '../i18n/I18nProvider'
 
 const CRESTLINE_STATES = ['TX', 'CO', 'FL', 'WA', 'AZ']
 const CLOSED_LIKE = new Set(['closed', 'denied'])
 
 export function BookOverview() {
+  const { t, tMaybe } = useI18n()
   const [policies, setPolicies] = useState<Policy[]>([])
   const [claims, setClaims] = useState<(Claim & { customer?: Pick<Customer, 'first_name' | 'last_name' | 'cid'> | null })[]>([])
   const [billing, setBilling] = useState<(BillingAccount & { customer?: Pick<Customer, 'first_name' | 'last_name' | 'cid' | 'mailing_address'> | null })[]>([])
@@ -101,37 +103,37 @@ export function BookOverview() {
         }}
       >
         <KpiCard
-          label="In-Force Policies"
+          label={t('overview.kpi.inForce')}
           value={activePolicies.length}
           color="sky"
           icon={<FileText size={18} />}
-          hint={`${policies.length} total on book`}
+          hint={t('overview.kpi.inForceHint', { n: policies.length })}
           loading={loading}
         />
         <KpiCard
-          label="Written Premium"
+          label={t('overview.kpi.writtenPremium')}
           value={Math.round(writtenPremium)}
           prefix="$"
           color="navy"
           icon={<Wallet size={18} />}
-          hint={`Across ${activePolicies.length} active policies`}
+          hint={t('overview.kpi.writtenPremiumHint', { n: activePolicies.length })}
           loading={loading}
         />
         <KpiCard
-          label="Open Claims"
+          label={t('overview.kpi.openClaims')}
           value={openClaims.length}
           color="red"
           icon={<AlertTriangle size={18} />}
-          hint={`${claims.length} total · ${claimCounts['closed'] ?? 0} closed`}
+          hint={t('overview.kpi.openClaimsHint', { total: claims.length, closed: claimCounts['closed'] ?? 0 })}
           loading={loading}
           pulse={openClaims.length > 0}
         />
         <KpiCard
-          label="Past-Due Accounts"
+          label={t('overview.kpi.pastDue')}
           value={pastDue.length}
           color="amber"
           icon={<ShieldAlert size={18} />}
-          hint={`${fmtUSD(pastDue.reduce((a, b) => a + Number(b.balance), 0))} delinquent`}
+          hint={t('overview.kpi.pastDueHint', { amount: fmtUSD(pastDue.reduce((a, b) => a + Number(b.balance), 0)) })}
           loading={loading}
           pulse={pastDue.length > 0}
         />
@@ -140,7 +142,7 @@ export function BookOverview() {
       {/* Row 2: charts */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.2fr', gap: 14 }}>
         <div className="card" style={{ padding: 18 }}>
-          <SectionHeader eyebrow="Premium mix" title="Written Premium by LOB" />
+          <SectionHeader eyebrow={t('overview.premiumMix.eyebrow')} title={t('overview.premiumMix.title')} />
           <LobDonut data={premiumByLob} />
           <div style={{ display: 'flex', justifyContent: 'center', gap: 14, marginTop: 8 }}>
             {premiumByLob.map((d) => (
@@ -152,14 +154,14 @@ export function BookOverview() {
           </div>
         </div>
         <div className="card" style={{ padding: 18 }}>
-          <SectionHeader eyebrow="Footprint" title="Policies by State" />
+          <SectionHeader eyebrow={t('overview.footprint.eyebrow')} title={t('overview.footprint.title')} />
           <StateBar data={policiesByState} />
           <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-dim)', textAlign: 'center' }}>
-            5-state P&amp;C footprint: TX · CO · FL · WA · AZ
+            {t('overview.footprint.note')}
           </div>
         </div>
         <div className="card" style={{ padding: 18 }}>
-          <SectionHeader eyebrow="ClaimCenter" title="Claims Pipeline" />
+          <SectionHeader eyebrow={t('nav.claimCenter')} title={t('overview.pipeline.title')} />
           <ClaimFunnel counts={claimCounts} />
         </div>
       </div>
@@ -168,11 +170,11 @@ export function BookOverview() {
       <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 14 }}>
         <div className="card" style={{ padding: 18 }}>
           <SectionHeader
-            eyebrow="ClaimCenter"
-            title="Recent FNOL"
+            eyebrow={t('nav.claimCenter')}
+            title={t('overview.fnol.title')}
             right={
               <Link href="/claims" style={{ fontSize: 12, color: 'var(--sky)', textDecoration: 'none' }}>
-                View all →
+                {t('overview.viewAll')}
               </Link>
             }
           />
@@ -211,7 +213,7 @@ export function BookOverview() {
             ))}
             {claims.length === 0 && !loading && (
               <div style={{ textAlign: 'center', padding: 20, color: 'var(--text-dim)', fontSize: 13 }}>
-                No claims on book.
+                {t('overview.fnol.empty')}
               </div>
             )}
           </div>
@@ -219,11 +221,11 @@ export function BookOverview() {
 
         <div className="card" style={{ padding: 18 }}>
           <SectionHeader
-            eyebrow="BillingCenter"
-            title="Delinquency Watchlist"
+            eyebrow={t('nav.billingCenter')}
+            title={t('overview.delinquency.title')}
             right={
               <Link href="/billing" style={{ fontSize: 12, color: 'var(--sky)', textDecoration: 'none' }}>
-                View all →
+                {t('overview.viewAll')}
               </Link>
             }
           />
@@ -258,14 +260,14 @@ export function BookOverview() {
                         {b.customer?.first_name} {b.customer?.last_name}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-                        {b.customer?.mailing_address?.city}, {b.customer?.mailing_address?.state} · {b.payment_frequency}
+                        {b.customer?.mailing_address?.city}, {b.customer?.mailing_address?.state} · {b.payment_frequency ? tMaybe(`shared.frequency.${b.payment_frequency}`, b.payment_frequency) : ''}
                       </div>
                     </div>
                     <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, color: 'var(--amber)' }}>
                       {fmtUSD(b.balance)}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-dim)', fontSize: 11 }}>
-                      <span>{overdue > 0 ? `${overdue}d late` : 'due today'}</span>
+                      <span>{overdue > 0 ? t('overview.delinquency.daysLate', { n: overdue }) : t('overview.delinquency.dueToday')}</span>
                       <ArrowRight size={14} />
                     </div>
                   </Link>
@@ -274,12 +276,12 @@ export function BookOverview() {
             })}
             {pastDue.length === 0 && !loading && (
               <div style={{ textAlign: 'center', padding: 20, color: 'var(--text-dim)', fontSize: 13 }}>
-                No past-due accounts. 🎉
+                {t('overview.delinquency.empty')}
               </div>
             )}
           </div>
           <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>
-            Last sync {fmtRel(new Date().toISOString())}
+            {t('overview.lastSync', { time: fmtRel(new Date().toISOString()) })}
           </div>
         </div>
       </div>

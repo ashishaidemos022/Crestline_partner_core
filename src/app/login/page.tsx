@@ -3,9 +3,19 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Lock, Mail, ArrowRight } from 'lucide-react'
+import { useI18n } from '@/i18n/I18nProvider'
+import type { TKey } from '@/i18n/dictionaries'
+import { LOCALES, LOCALE_NATIVE_NAMES, isLocale } from '@/i18n/config'
+
+const SERVER_ERRORS: Record<string, TKey> = {
+  'Invalid credentials': 'auth.serverErrors.invalidCredentials',
+  'Email and password required': 'auth.serverErrors.emailPasswordRequired',
+  'Internal error': 'auth.serverErrors.internal',
+}
 
 export default function LoginPage() {
   const router = useRouter()
+  const { t, locale, setLocale } = useI18n()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -22,15 +32,18 @@ export default function LoginPage() {
         body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       })
       if (res.ok) {
+        const body = await res.json().catch(() => ({}))
+        if (isLocale(body.preferred_language)) setLocale(body.preferred_language)
         router.push('/')
         router.refresh()
       } else {
         const body = await res.json().catch(() => ({}))
-        setError(body.error ?? 'Login failed')
+        const key = body.error ? SERVER_ERRORS[body.error] : undefined
+        setError(key ? t(key) : (body.error ?? t('auth.login.failed')))
         setLoading(false)
       }
     } catch {
-      setError('Network error — please try again')
+      setError(t('common.errors.network'))
       setLoading(false)
     }
   }
@@ -53,6 +66,36 @@ export default function LoginPage() {
           position: 'relative',
         }}
       >
+        <div
+          role="group"
+          aria-label={t('auth.login.languageLabel')}
+          style={{ position: 'absolute', top: 14, right: 14, display: 'flex', gap: 4 }}
+        >
+          {LOCALES.map((l) => {
+            const selected = locale === l
+            return (
+              <button
+                key={l}
+                type="button"
+                lang={l}
+                aria-pressed={selected}
+                onClick={() => setLocale(l)}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 999,
+                  border: `1px solid ${selected ? 'var(--accent)' : 'var(--border-2)'}`,
+                  background: selected ? 'rgba(182, 84, 51, 0.10)' : 'transparent',
+                  color: selected ? 'var(--accent-deep)' : 'var(--text-dim)',
+                  fontSize: 11,
+                  fontWeight: selected ? 700 : 500,
+                  cursor: 'pointer',
+                }}
+              >
+                {LOCALE_NATIVE_NAMES[l]}
+              </button>
+            )
+          })}
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 28 }}>
           <div
             style={{
@@ -93,7 +136,7 @@ export default function LoginPage() {
                 marginTop: 4,
               }}
             >
-              Core · CSR Workbench
+              {t('auth.login.tagline')}
             </div>
           </div>
         </div>
@@ -101,7 +144,7 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <Field
             icon={<Mail size={14} />}
-            label="Email"
+            label={t('auth.login.email')}
             type="email"
             value={email}
             onChange={setEmail}
@@ -110,7 +153,7 @@ export default function LoginPage() {
           />
           <Field
             icon={<Lock size={14} />}
-            label="Password"
+            label={t('auth.login.password')}
             type="password"
             value={password}
             onChange={setPassword}
@@ -157,9 +200,9 @@ export default function LoginPage() {
               transition: 'all 150ms',
             }}
           >
-            {loading ? 'Signing in…' : (
+            {loading ? t('auth.login.signingIn') : (
               <>
-                Sign in <ArrowRight size={14} />
+                {t('auth.login.signIn')} <ArrowRight size={14} />
               </>
             )}
           </button>
@@ -176,7 +219,7 @@ export default function LoginPage() {
             textAlign: 'center',
           }}
         >
-          Authorized Crestline staff only. Access is logged.
+          {t('auth.login.footer')}
         </div>
       </div>
     </div>

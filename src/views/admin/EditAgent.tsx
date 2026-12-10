@@ -6,6 +6,8 @@ import { useParams, useRouter } from 'next/navigation'
 import { Save, Pencil } from 'lucide-react'
 import { AdminGate } from './AdminGate'
 import { useSessionAgent } from '../../hooks/useSessionAgent'
+import { useT } from '../../i18n/I18nProvider'
+import { LOCALES, LOCALE_NATIVE_NAMES, toLocale, type Locale } from '../../i18n/config'
 
 type Agent = {
   id: string
@@ -14,6 +16,7 @@ type Agent = {
   role: string
   is_active: boolean
   must_change_password: boolean
+  preferred_language?: string | null
   last_login_at: string | null
   created_at: string
 }
@@ -30,11 +33,13 @@ function EditAgentInner() {
   const router = useRouter()
   const { id } = useParams<{ id: string }>()
   const { agent: me } = useSessionAgent()
+  const t = useT()
   const [agent, setAgent] = useState<Agent | null>(null)
   const [loadingInitial, setLoadingInitial] = useState(true)
   const [fullName, setFullName] = useState('')
   const [role, setRole] = useState('')
   const [isActive, setIsActive] = useState(true)
+  const [language, setLanguage] = useState<Locale>('en')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [savedFlash, setSavedFlash] = useState(false)
@@ -51,6 +56,7 @@ function EditAgentInner() {
           setFullName(found.full_name)
           setRole(found.role)
           setIsActive(found.is_active)
+          setLanguage(toLocale(found.preferred_language))
         }
         setLoadingInitial(false)
       })
@@ -69,9 +75,10 @@ function EditAgentInner() {
     if (fullName !== agent.full_name) patch.full_name = fullName
     if (role !== agent.role) patch.role = role
     if (isActive !== agent.is_active) patch.is_active = isActive
+    if (language !== toLocale(agent.preferred_language)) patch.preferred_language = language
 
     if (Object.keys(patch).length === 0) {
-      setError('No changes to save')
+      setError(t('admin.agentForm.noChanges'))
       return
     }
 
@@ -84,7 +91,7 @@ function EditAgentInner() {
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(body.error ?? 'Could not save changes')
+        setError(body.error ?? t('admin.agentForm.saveFailed'))
         setSaving(false)
         return
       }
@@ -93,24 +100,28 @@ function EditAgentInner() {
       setSaving(false)
       setTimeout(() => setSavedFlash(false), 2400)
     } catch {
-      setError('Network error — please try again')
+      setError(t('common.errors.network'))
       setSaving(false)
     }
   }
 
-  if (loadingInitial) return <div style={{ padding: 40, color: 'var(--text-dim)' }}>Loading agent…</div>
+  if (loadingInitial) return <div style={{ padding: 40, color: 'var(--text-dim)' }}>{t('admin.agentForm.loadingAgent')}</div>
   if (!agent) {
     return (
       <div className="card" style={{ padding: 22, maxWidth: 520 }}>
-        <div style={{ fontFamily: 'var(--font-heading)', fontSize: 18 }}>Agent not found</div>
+        <div style={{ fontFamily: 'var(--font-heading)', fontSize: 18 }}>{t('admin.agentForm.notFound')}</div>
         <button onClick={() => router.push('/admin/agents')} style={{ marginTop: 14, padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border-2)', background: 'var(--surface-2)', cursor: 'pointer', fontSize: 13 }}>
-          Back to agents
+          {t('admin.agentForm.backToAgents')}
         </button>
       </div>
     )
   }
 
-  const dirty = fullName !== agent.full_name || role !== agent.role || isActive !== agent.is_active
+  const dirty =
+    fullName !== agent.full_name ||
+    role !== agent.role ||
+    isActive !== agent.is_active ||
+    language !== toLocale(agent.preferred_language)
 
   return (
     <div style={{ maxWidth: 520, display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -118,7 +129,7 @@ function EditAgentInner() {
         href="/admin/agents"
         style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12, color: 'var(--text-dim)', textDecoration: 'none' }}
       >
-        ← Back to agents
+        ← {t('admin.agentForm.backToAgents')}
       </Link>
 
       <div className="card" style={{ padding: 28 }}>
@@ -138,24 +149,24 @@ function EditAgentInner() {
           </div>
           <div>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: 24, lineHeight: 1.05 }}>
-              Edit agent
+              {t('admin.agentForm.editTitle')}
             </div>
             <div style={{ fontSize: 11, color: 'var(--accent-deep)', letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 700, marginTop: 4 }}>
-              Admin · {agent.email}
+              {t('admin.agentForm.adminEmail', { email: agent.email })}
             </div>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <Field label="Full name" value={fullName} onChange={setFullName} required />
+          <Field label={t('admin.agentForm.fullName')} value={fullName} onChange={setFullName} required />
 
           <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-            Email: <span style={{ fontFamily: 'var(--font-mono)' }}>{agent.email}</span>
-            <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--text-muted)' }}>(not editable)</span>
+            {t('admin.agentForm.emailLabel')} <span style={{ fontFamily: 'var(--font-mono)' }}>{agent.email}</span>
+            <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--text-muted)' }}>{t('admin.agentForm.notEditable')}</span>
           </div>
 
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={labelStyle}>Role</span>
+            <span style={labelStyle}>{t('admin.agentForm.role')}</span>
             <div style={inputWrapStyle}>
               <select
                 value={role}
@@ -172,12 +183,37 @@ function EditAgentInner() {
                   opacity: isSelf ? 0.5 : 1,
                 }}
               >
-                <option value="csr">CSR</option>
-                <option value="supervisor">Supervisor</option>
-                <option value="admin">Admin</option>
+                <option value="csr">{t('common.roles.csr')}</option>
+                <option value="supervisor">{t('common.roles.supervisor')}</option>
+                <option value="admin">{t('common.roles.admin')}</option>
               </select>
             </div>
-            {isSelf && <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>You cannot change your own role</span>}
+            {isSelf && <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t('admin.agentForm.cannotChangeRole')}</span>}
+          </label>
+
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span style={labelStyle}>{t('admin.agentForm.language')}</span>
+            <div style={inputWrapStyle}>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as Locale)}
+                style={{
+                  width: '100%',
+                  background: 'transparent',
+                  border: 0,
+                  outline: 'none',
+                  color: 'var(--text)',
+                  fontSize: 14,
+                  fontFamily: 'var(--font-body)',
+                }}
+              >
+                {LOCALES.map((l) => (
+                  <option key={l} value={l} lang={l}>
+                    {LOCALE_NATIVE_NAMES[l]}
+                  </option>
+                ))}
+              </select>
+            </div>
           </label>
 
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: isSelf ? 'not-allowed' : 'pointer' }}>
@@ -188,14 +224,14 @@ function EditAgentInner() {
               disabled={isSelf}
               style={{ width: 16, height: 16 }}
             />
-            <span style={{ fontSize: 14 }}>Active</span>
-            {isSelf && <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>You cannot deactivate yourself</span>}
+            <span style={{ fontSize: 14 }}>{t('admin.agentForm.active')}</span>
+            {isSelf && <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t('admin.agentForm.cannotDeactivate')}</span>}
           </label>
 
           {error && <div style={errorStyle}>{error}</div>}
           {savedFlash && (
             <div style={{ padding: '10px 12px', borderRadius: 8, background: 'rgba(23, 64, 59, 0.10)', border: '1px solid rgba(23, 64, 59, 0.35)', color: '#17403b', fontSize: 12 }}>
-              Changes saved.
+              {t('admin.agentForm.changesSaved')}
             </div>
           )}
 
@@ -220,7 +256,7 @@ function EditAgentInner() {
               gap: 8,
             }}
           >
-            <Save size={14} /> {saving ? 'Saving…' : 'Save changes'}
+            <Save size={14} /> {saving ? t('common.actions.saving') : t('common.actions.saveChanges')}
           </button>
         </form>
       </div>

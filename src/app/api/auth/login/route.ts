@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { verifyPassword } from '@/lib/auth-server'
 import { signSession, SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from '@/lib/auth'
 import type { AgentRole } from '@/lib/agent-types'
+import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE_SECONDS, toLocale } from '@/i18n/config'
 
 type AgentRow = {
   id: string
@@ -12,6 +13,7 @@ type AgentRow = {
   is_active: boolean
   must_change_password: boolean
   password_hash: string
+  preferred_language?: string | null
 }
 
 export async function POST(req: NextRequest) {
@@ -24,7 +26,9 @@ export async function POST(req: NextRequest) {
 
     const { data, error } = await supabaseAdmin
       .from('agents')
-      .select('id, email, full_name, role, is_active, must_change_password, password_hash')
+      // '*' rather than a column list so login keeps working on a database
+      // that has not yet had the preferred_language migration applied.
+      .select('*')
       .eq('email', String(email).toLowerCase())
       .eq('is_active', true)
       .maybeSingle<AgentRow>()
@@ -51,9 +55,18 @@ export async function POST(req: NextRequest) {
       must_change_password: data.must_change_password,
     })
 
+    const locale = toLocale(data.preferred_language)
     const response = NextResponse.json({
       ok: true,
       must_change_password: data.must_change_password,
+      preferred_language: locale,
+    })
+    response.cookies.set(LOCALE_COOKIE, locale, {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: LOCALE_COOKIE_MAX_AGE_SECONDS,
     })
     response.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true,

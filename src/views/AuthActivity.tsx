@@ -7,10 +7,12 @@ import { supabase } from '../lib/supabase'
 import type { AuthEvent, Customer } from '../lib/types'
 import { KpiCard } from '../components/shared/KpiCard'
 import { fmtRel, daysBetween } from '../lib/format'
+import { useI18n } from '../i18n/I18nProvider'
 
 type Row = AuthEvent & { customer?: Pick<Customer, 'cid' | 'first_name' | 'last_name'> | null }
 
 export function AuthActivity() {
+  const { t, tMaybe } = useI18n()
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
   const [result, setResult] = useState('ALL')
@@ -65,20 +67,20 @@ export function AuthActivity() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14 }}>
-        <KpiCard label="Events (total)" value={rows.length} color="sky" loading={loading} />
-        <KpiCard label="24h Success Rate" value={rate} suffix="%" color="green" loading={loading} />
+        <KpiCard label={t('activity.kpi.eventsTotal')} value={rows.length} color="sky" loading={loading} />
+        <KpiCard label={t('activity.kpi.successRate24h')} value={rate} suffix="%" color="green" loading={loading} />
         <KpiCard
-          label="Failures (all-time)"
+          label={t('activity.kpi.failuresAllTime')}
           value={failures}
           color="red"
           pulse={failures > 0}
           loading={loading}
         />
         <KpiCard
-          label="Top Delivery"
+          label={t('activity.kpi.topDelivery')}
           value={0}
           color="navy"
-          hint={<span style={{ fontFamily: 'var(--font-mono)', textTransform: 'uppercase' }}>{topMethod}</span>}
+          hint={<span style={{ fontFamily: 'var(--font-mono)', textTransform: 'uppercase' }}>{tMaybe(`activity.method.${topMethod}`, topMethod)}</span>}
           loading={loading}
         />
       </div>
@@ -98,7 +100,7 @@ export function AuthActivity() {
         >
           <Search size={14} color="var(--text-dim)" />
           <input
-            placeholder="Customer, IP, event type…"
+            placeholder={t('activity.searchPlaceholder')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             style={{ background: 'transparent', border: 0, outline: 'none', color: 'var(--text)', width: '100%', fontSize: 13 }}
@@ -107,12 +109,12 @@ export function AuthActivity() {
         <Select
           value={result}
           onChange={setResult}
-          options={[['ALL', 'All results'], ['success', 'Success'], ['failure', 'Failure']]}
+          options={[['ALL', t('activity.allResults')], ['success', t('activity.result.success')], ['failure', t('activity.result.failure')]]}
         />
         <Select
           value={method}
           onChange={setMethod}
-          options={[['ALL', 'All methods'], ['sms', 'SMS'], ['voice', 'Voice'], ['email', 'Email']]}
+          options={[['ALL', t('activity.allMethods')], ['sms', t('activity.method.sms')], ['voice', t('activity.method.voice')], ['email', t('activity.method.email')]]}
         />
       </div>
 
@@ -130,11 +132,11 @@ export function AuthActivity() {
           }}
         >
           <div />
-          <div>Customer</div>
-          <div>Event</div>
-          <div>Method</div>
-          <div>IP</div>
-          <div style={{ textAlign: 'right' }}>When</div>
+          <div>{t('activity.columns.customer')}</div>
+          <div>{t('activity.columns.event')}</div>
+          <div>{t('activity.columns.method')}</div>
+          <div>{t('activity.columns.ip')}</div>
+          <div style={{ textAlign: 'right' }}>{t('activity.columns.when')}</div>
         </div>
         <div style={{ maxHeight: 540, overflowY: 'auto' }}>
           {filtered.map((r) => {
@@ -174,11 +176,11 @@ export function AuthActivity() {
                     {r.customer?.cid.slice(0, 8) ?? ''}
                   </span>
                 </div>
-                <div>{r.event_type}</div>
+                <div>{tMaybe(`activity.eventType.${r.event_type}`, r.event_type)}</div>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-dim)' }}>
                   {r.delivery_method && <Icon size={12} />}
                   <span style={{ textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                    {r.delivery_method ?? '—'}
+                    {r.delivery_method ? tMaybe(`activity.method.${r.delivery_method}`, r.delivery_method) : '—'}
                   </span>
                 </div>
                 <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>{r.ip_address ?? '—'}</div>
@@ -187,7 +189,7 @@ export function AuthActivity() {
             )
           })}
           {!loading && filtered.length === 0 && (
-            <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-dim)' }}>No auth events match.</div>
+            <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-dim)' }}>{t('activity.empty')}</div>
           )}
         </div>
       </div>

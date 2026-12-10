@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { UserPlus, ArrowRight, CheckCircle2 } from 'lucide-react'
 import { AdminGate } from './AdminGate'
+import { useI18n } from '../../i18n/I18nProvider'
+import { LOCALES, LOCALE_NATIVE_NAMES, type Locale } from '../../i18n/config'
 
 export function NewAgent() {
   return (
@@ -16,9 +18,11 @@ export function NewAgent() {
 
 function NewAgentForm() {
   const router = useRouter()
+  const { t, tMaybe } = useI18n()
   const [email, setEmail] = useState('')
   const [fullName, setFullName] = useState('')
   const [role, setRole] = useState('csr')
+  const [language, setLanguage] = useState<Locale>('en')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -32,18 +36,18 @@ function NewAgentForm() {
       const res = await fetch('/api/admin/agents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, full_name: fullName, role, password }),
+        body: JSON.stringify({ email, full_name: fullName, role, password, preferred_language: language }),
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(body.error ?? 'Could not create agent')
+        setError(body.error ?? t('admin.agentForm.createFailed'))
         setLoading(false)
         return
       }
       setCreated(body.agent)
       setLoading(false)
     } catch {
-      setError('Network error — please try again')
+      setError(t('common.errors.network'))
       setLoading(false)
     }
   }
@@ -52,6 +56,7 @@ function NewAgentForm() {
     setEmail('')
     setFullName('')
     setRole('csr')
+    setLanguage('en')
     setPassword('')
     setCreated(null)
     setError(null)
@@ -67,19 +72,19 @@ function NewAgentForm() {
           <CheckCircle2 size={28} color="var(--green)" />
           <div style={{ flex: 1 }}>
             <div style={{ fontFamily: 'var(--font-heading)', fontSize: 20 }}>
-              {created.full_name} added
+              {t('admin.agentForm.addedTitle', { name: created.full_name })}
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>
-              Role: {created.role} · Must change password on first login
+              {t('admin.agentForm.addedBody', { role: tMaybe(`common.roles.${created.role}`, created.role) })}
             </div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <button onClick={resetForm} style={secondaryBtnStyle}>
-            <UserPlus size={14} /> Add another
+            <UserPlus size={14} /> {t('admin.agentForm.addAnother')}
           </button>
           <button onClick={() => router.push('/admin/agents')} style={ghostBtnStyle}>
-            Back to agents
+            {t('admin.agentForm.backToAgents')}
           </button>
         </div>
       </div>
@@ -92,7 +97,7 @@ function NewAgentForm() {
         href="/admin/agents"
         style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12, color: 'var(--text-dim)', textDecoration: 'none', marginBottom: 14 }}
       >
-        ← Back to agents
+        ← {t('admin.agentForm.backToAgents')}
       </Link>
 
       <div className="card" style={{ padding: 28 }}>
@@ -113,20 +118,20 @@ function NewAgentForm() {
           </div>
           <div>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: 24, letterSpacing: '-0.01em', lineHeight: 1.05 }}>
-              Add agent
+              {t('admin.agentForm.addTitle')}
             </div>
             <div style={{ fontSize: 11, color: 'var(--accent-deep)', letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 700, marginTop: 4 }}>
-              Admin · Agent Provisioning
+              {t('admin.agentForm.provisioning')}
             </div>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <Field label="Full name" value={fullName} onChange={setFullName} autoFocus required />
-          <Field label="Email" type="email" value={email} onChange={setEmail} required />
+          <Field label={t('admin.agentForm.fullName')} value={fullName} onChange={setFullName} autoFocus required />
+          <Field label={t('admin.agentForm.email')} type="email" value={email} onChange={setEmail} required />
 
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={labelStyle}>Role</span>
+            <span style={labelStyle}>{t('admin.agentForm.role')}</span>
             <div style={inputWrapStyle}>
               <select
                 value={role}
@@ -141,20 +146,46 @@ function NewAgentForm() {
                   fontFamily: 'var(--font-body)',
                 }}
               >
-                <option value="csr">CSR</option>
-                <option value="supervisor">Supervisor</option>
-                <option value="admin">Admin</option>
+                <option value="csr">{t('common.roles.csr')}</option>
+                <option value="supervisor">{t('common.roles.supervisor')}</option>
+                <option value="admin">{t('common.roles.admin')}</option>
               </select>
             </div>
           </label>
 
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span style={labelStyle}>{t('admin.agentForm.language')}</span>
+            <div style={inputWrapStyle}>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as Locale)}
+                style={{
+                  width: '100%',
+                  background: 'transparent',
+                  border: 0,
+                  outline: 'none',
+                  color: 'var(--text)',
+                  fontSize: 14,
+                  fontFamily: 'var(--font-body)',
+                }}
+              >
+                {LOCALES.map((l) => (
+                  <option key={l} value={l} lang={l}>
+                    {LOCALE_NATIVE_NAMES[l]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 2 }}>{t('admin.agentForm.languageHint')}</span>
+          </label>
+
           <Field
-            label="Temporary password"
+            label={t('admin.agentForm.tempPassword')}
             type="password"
             value={password}
             onChange={setPassword}
             required
-            hint="Min 8 characters. Agent must change on first login."
+            hint={t('admin.agentForm.tempPasswordHint')}
           />
 
           {error && (
@@ -185,7 +216,7 @@ function NewAgentForm() {
               boxShadow: loading ? 'none' : '0 10px 24px rgba(182, 84, 51, 0.28)',
             }}
           >
-            {loading ? 'Creating…' : (<>Create agent <ArrowRight size={14} /></>)}
+            {loading ? t('admin.agentForm.creating') : (<>{t('admin.agentForm.create')} <ArrowRight size={14} /></>)}
           </button>
         </form>
       </div>

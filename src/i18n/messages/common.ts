@@ -1,0 +1,101 @@
+import type { Messages } from '../types'
+
+export const en = {
+  appName: 'Crestline Core',
+  actions: {
+    save: 'Save',
+    saving: 'Saving…',
+    saveChanges: 'Save changes',
+    cancel: 'Cancel',
+    delete: 'Delete',
+    deleting: 'Deleting…',
+    edit: 'Edit',
+    back: 'Back',
+    close: 'Close',
+    create: 'Create',
+    search: 'Search',
+    copy: 'Copy',
+    copied: 'Copied',
+    retry: 'Retry',
+    view: 'View',
+    next: 'Next',
+    previous: 'Previous',
+  },
+  status: {
+    loading: 'Loading…',
+    saved: 'Saved',
+    none: 'None',
+    unknown: 'Unknown',
+    yes: 'Yes',
+    no: 'No',
+    active: 'Active',
+    inactive: 'Inactive',
+  },
+  roles: {
+    csr: 'CSR',
+    supervisor: 'Supervisor',
+    admin: 'Admin',
+  },
+  languages: {
+    en: 'English',
+    es: 'Spanish',
+  },
+  errors: {
+    network: 'Network error — please try again',
+    generic: 'Something went wrong',
+    notFound: 'Not found',
+  },
+  time: {
+    ago: '{time} ago',
+  },
+}
+
+export const es: Messages<typeof en> = {
+  appName: 'Crestline Core',
+  actions: {
+    save: 'Guardar',
+    saving: 'Guardando…',
+    saveChanges: 'Guardar cambios',
+    cancel: 'Cancelar',
+    delete: 'Eliminar',
+    deleting: 'Eliminando…',
+    edit: 'Editar',
+    back: 'Volver',
+    close: 'Cerrar',
+    create: 'Crear',
+    search: 'Buscar',
+    copy: 'Copiar',
+    copied: 'Copiado',
+    retry: 'Reintentar',
+    view: 'Ver',
+    next: 'Siguiente',
+    previous: 'Anterior',
+  },
+  status: {
+    loading: 'Cargando…',
+    saved: 'Guardado',
+    none: 'Ninguno',
+    unknown: 'Desconocido',
+    yes: 'Sí',
+    no: 'No',
+    active: 'Activo',
+    inactive: 'Inactivo',
+  },
+  roles: {
+    csr: 'Agente de servicio',
+    supervisor: 'Supervisor',
+    admin: 'Administrador',
+  },
+  languages: {
+    en: 'Inglés',
+    es: 'Español',
+  },
+  errors: {
+    network: 'Error de red. Inténtelo de nuevo.',
+    generic: 'Algo salió mal',
+    notFound: 'No encontrado',
+  },
+  time: {
+    ago: 'hace {time}',
+  },
+}

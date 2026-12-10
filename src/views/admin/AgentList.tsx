@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { UserPlus, Pencil, Trash2, KeyRound, Shield, ShieldCheck, ShieldAlert } from 'lucide-react'
 import { AdminGate } from './AdminGate'
 import { useSessionAgent } from '../../hooks/useSessionAgent'
+import { useI18n } from '../../i18n/I18nProvider'
+import { toLocale } from '../../i18n/config'
 
 type Agent = {
   id: string
@@ -13,6 +15,7 @@ type Agent = {
   role: string
   is_active: boolean
   must_change_password: boolean
+  preferred_language?: string | null
   last_login_at: string | null
   created_at: string
 }
@@ -27,6 +30,7 @@ export function AgentList() {
 
 function AgentListInner() {
   const { agent: me } = useSessionAgent()
+  const { t, tMaybe } = useI18n()
   const [agents, setAgents] = useState<Agent[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -44,7 +48,7 @@ function AgentListInner() {
     if (res.ok) {
       setAgents(body.agents ?? [])
     } else {
-      setError(body.error ?? 'Failed to load agents')
+      setError(body.error ?? t('admin.agents.loadFailed'))
     }
     setLoading(false)
   }
@@ -58,9 +62,9 @@ function AgentListInner() {
     const body = await res.json().catch(() => ({}))
     if (res.ok) {
       setAgents((prev) => prev.filter((a) => a.id !== deleteTarget.id))
-      showFlash(`${deleteTarget.full_name} deleted`)
+      showFlash(t('admin.agents.deletedFlash', { name: deleteTarget.full_name }))
     } else {
-      setError(body.error ?? 'Delete failed')
+      setError(body.error ?? t('admin.agents.deleteFailed'))
     }
     setDeleteTarget(null)
     setConfirmName('')
@@ -77,12 +81,12 @@ function AgentListInner() {
     })
     const body = await res.json().catch(() => ({}))
     if (res.ok) {
-      showFlash(`Password reset for ${resetTarget.full_name}`)
+      showFlash(t('admin.agents.resetFlash', { name: resetTarget.full_name }))
       setAgents((prev) =>
         prev.map((a) => (a.id === resetTarget.id ? { ...a, must_change_password: true } : a)),
       )
     } else {
-      setError(body.error ?? 'Reset failed')
+      setError(body.error ?? t('admin.agents.resetFailed'))
     }
     setResetTarget(null)
     setResetPassword('')
@@ -100,17 +104,17 @@ function AgentListInner() {
     return <Shield size={14} color="var(--text-dim)" />
   }
 
-  if (loading) return <div style={{ padding: 40, color: 'var(--text-dim)' }}>Loading agents…</div>
+  if (loading) return <div style={{ padding: 40, color: 'var(--text-dim)' }}>{t('admin.agents.loading')}</div>
 
   return (
     <div style={{ maxWidth: 900, display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 28, letterSpacing: '-0.01em' }}>
-            Agent Management
+            {t('admin.agents.title')}
           </div>
           <div style={{ fontSize: 11, color: 'var(--accent-deep)', letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 700, marginTop: 4 }}>
-            Admin · {agents.length} agent{agents.length !== 1 ? 's' : ''}
+            {t(agents.length === 1 ? 'admin.agents.countOne' : 'admin.agents.countOther', { n: agents.length })}
           </div>
         </div>
         <Link
@@ -131,7 +135,7 @@ function AgentListInner() {
             boxShadow: '0 10px 24px rgba(182, 84, 51, 0.28)',
           }}
         >
-          <UserPlus size={14} /> Add agent
+          <UserPlus size={14} /> {t('admin.agents.add')}
         </Link>
       </div>
 
@@ -150,11 +154,12 @@ function AgentListInner() {
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface-2)' }}>
-              <th style={thStyle}>Name</th>
-              <th style={thStyle}>Email</th>
-              <th style={thStyle}>Role</th>
-              <th style={thStyle}>Status</th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>Actions</th>
+              <th style={thStyle}>{t('admin.agents.colName')}</th>
+              <th style={thStyle}>{t('admin.agents.colEmail')}</th>
+              <th style={thStyle}>{t('admin.agents.colRole')}</th>
+              <th style={thStyle}>{t('admin.agents.colLanguage')}</th>
+              <th style={thStyle}>{t('admin.agents.colStatus')}</th>
+              <th style={{ ...thStyle, textAlign: 'right' }}>{t('admin.agents.colActions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -164,16 +169,34 @@ function AgentListInner() {
                 <tr key={agent.id} style={{ borderBottom: '1px solid var(--border)' }}>
                   <td style={tdStyle}>
                     <span style={{ fontWeight: 600 }}>{agent.full_name}</span>
-                    {isSelf && <span style={{ fontSize: 10, color: 'var(--accent)', marginLeft: 6 }}>(you)</span>}
+                    {isSelf && <span style={{ fontSize: 10, color: 'var(--accent)', marginLeft: 6 }}>{t('admin.agents.you')}</span>}
                     {agent.must_change_password && (
-                      <span style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 6 }}>must change pw</span>
+                      <span style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 6 }}>{t('admin.agents.mustChangePw')}</span>
                     )}
                   </td>
                   <td style={{ ...tdStyle, fontFamily: 'var(--font-mono)', fontSize: 12 }}>{agent.email}</td>
                   <td style={tdStyle}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                       {roleIcon(agent.role)}
-                      {agent.role}
+                      {tMaybe(`common.roles.${agent.role}`, agent.role)}
+                    </span>
+                  </td>
+                  <td style={tdStyle}>
+                    <span
+                      title={t(`common.languages.${toLocale(agent.preferred_language)}`)}
+                      style={{
+                        display: 'inline-block',
+                        padding: '2px 8px',
+                        borderRadius: 6,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        fontFamily: 'var(--font-mono)',
+                        background: 'var(--surface-2)',
+                        border: '1px solid var(--border-2)',
+                        color: 'var(--text-dim)',
+                      }}
+                    >
+                      {toLocale(agent.preferred_language).toUpperCase()}
                     </span>
                   </td>
                   <td style={tdStyle}>
@@ -188,20 +211,20 @@ function AgentListInner() {
                         color: agent.is_active ? 'var(--pine)' : '#8f381f',
                       }}
                     >
-                      {agent.is_active ? 'Active' : 'Inactive'}
+                      {agent.is_active ? t('common.status.active') : t('common.status.inactive')}
                     </span>
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'right' }}>
                     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                       <Link
                         href={`/admin/agents/${agent.id}/edit`}
-                        title="Edit"
+                        title={t('admin.agents.edit')}
                         style={iconBtnStyle}
                       >
                         <Pencil size={14} />
                       </Link>
                       <button
-                        title="Reset password"
+                        title={t('admin.agents.resetPassword')}
                         onClick={() => { setResetTarget(agent); setResetPassword('') }}
                         style={iconBtnStyle}
                       >
@@ -209,7 +232,7 @@ function AgentListInner() {
                       </button>
                       {!isSelf && (
                         <button
-                          title="Delete"
+                          title={t('admin.agents.delete')}
                           onClick={() => { setDeleteTarget(agent); setConfirmName('') }}
                           style={{ ...iconBtnStyle, color: '#8f381f' }}
                         >
@@ -228,10 +251,10 @@ function AgentListInner() {
       {deleteTarget && (
         <Modal onClose={() => setDeleteTarget(null)}>
           <div style={{ fontFamily: 'var(--font-heading)', fontSize: 18, marginBottom: 8 }}>
-            Delete {deleteTarget.full_name}?
+            {t('admin.agents.deleteTitle', { name: deleteTarget.full_name })}
           </div>
           <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 14 }}>
-            This will permanently remove the agent. Type their full name to confirm.
+            {t('admin.agents.deleteBody')}
           </div>
           <input
             value={confirmName}
@@ -241,7 +264,7 @@ function AgentListInner() {
             autoFocus
           />
           <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
-            <button onClick={() => setDeleteTarget(null)} style={modalCancelStyle}>Cancel</button>
+            <button onClick={() => setDeleteTarget(null)} style={modalCancelStyle}>{t('common.actions.cancel')}</button>
             <button
               onClick={handleDelete}
               disabled={confirmName !== deleteTarget.full_name || deleting}
@@ -251,7 +274,7 @@ function AgentListInner() {
                 cursor: confirmName !== deleteTarget.full_name || deleting ? 'not-allowed' : 'pointer',
               }}
             >
-              {deleting ? 'Deleting…' : 'Delete agent'}
+              {deleting ? t('common.actions.deleting') : t('admin.agents.deleteConfirm')}
             </button>
           </div>
         </Modal>
@@ -260,21 +283,21 @@ function AgentListInner() {
       {resetTarget && (
         <Modal onClose={() => setResetTarget(null)}>
           <div style={{ fontFamily: 'var(--font-heading)', fontSize: 18, marginBottom: 8 }}>
-            Reset password for {resetTarget.full_name}
+            {t('admin.agents.resetTitle', { name: resetTarget.full_name })}
           </div>
           <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 14 }}>
-            Set a new temporary password. The agent will be required to change it on next login.
+            {t('admin.agents.resetBody')}
           </div>
           <input
             type="password"
             value={resetPassword}
             onChange={(e) => setResetPassword(e.target.value)}
-            placeholder="New password (min 8 characters)"
+            placeholder={t('admin.agents.resetPlaceholder')}
             style={modalInputStyle}
             autoFocus
           />
           <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
-            <button onClick={() => setResetTarget(null)} style={modalCancelStyle}>Cancel</button>
+            <button onClick={() => setResetTarget(null)} style={modalCancelStyle}>{t('common.actions.cancel')}</button>
             <button
               onClick={handleResetPassword}
               disabled={resetPassword.length < 8 || resetting}
@@ -285,7 +308,7 @@ function AgentListInner() {
                 cursor: resetPassword.length < 8 || resetting ? 'not-allowed' : 'pointer',
               }}
             >
-              {resetting ? 'Resetting…' : 'Reset password'}
+              {resetting ? t('admin.agents.resetting') : t('admin.agents.resetPassword')}
             </button>
           </div>
         </Modal>

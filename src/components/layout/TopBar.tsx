@@ -7,20 +7,37 @@ import { LogOut, KeyRound } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Customer } from '../../lib/types'
 import type { SessionAgent } from '../../lib/agent-types'
+import { useT } from '../../i18n/I18nProvider'
+import type { TKey } from '../../i18n/dictionaries'
+import { PROFILE_UPDATED_EVENT } from '../../views/Profile'
 
-const TITLES: Record<string, string> = {
-  '/': 'Book Overview',
-  '/customers': 'Customers',
-  '/policies': 'PolicyCenter',
-  '/claims': 'ClaimCenter',
-  '/billing': 'BillingCenter',
-  '/quotes': 'Quotes',
-  '/activity': 'Auth & Activity',
+const TITLES: Record<string, TKey> = {
+  '/': 'nav.bookOverview',
+  '/customers': 'nav.customers',
+  '/policies': 'nav.policyCenter',
+  '/claims': 'nav.claimCenter',
+  '/billing': 'nav.billingCenter',
+  '/quotes': 'nav.quotes',
+  '/activity': 'nav.activity',
+  '/profile': 'nav.profile',
+  '/change-password': 'nav.changePassword',
+  '/admin/agents': 'nav.agents',
+  '/admin/agents/new': 'nav.newAgent',
+  '/admin/customers/new': 'nav.newCustomer',
+}
+
+function titleKey(pathname: string, isCustomer: boolean): TKey | null {
+  if (isCustomer) return 'nav.customer360'
+  if (TITLES[pathname]) return TITLES[pathname]
+  if (/^\/admin\/agents\/[^/]+\/edit$/.test(pathname)) return 'nav.editAgent'
+  if (/^\/admin\/customers\/[^/]+\/edit$/.test(pathname)) return 'nav.editCustomer'
+  return null
 }
 
 export function TopBar() {
   const pathname = usePathname() ?? '/'
   const router = useRouter()
+  const t = useT()
   const customerMatch = pathname.match(/^\/customers\/([^/]+)$/)
   const id = customerMatch?.[1]
 
@@ -28,10 +45,14 @@ export function TopBar() {
   const [agent, setAgent] = useState<SessionAgent | null>(null)
 
   useEffect(() => {
-    fetch('/api/auth/me')
-      .then((r) => r.json())
-      .then((d) => setAgent(d.agent ?? null))
-      .catch(() => setAgent(null))
+    const load = () =>
+      fetch('/api/auth/me')
+        .then((r) => r.json())
+        .then((d) => setAgent(d.agent ?? null))
+        .catch(() => setAgent(null))
+    load()
+    window.addEventListener(PROFILE_UPDATED_EVENT, load)
+    return () => window.removeEventListener(PROFILE_UPDATED_EVENT, load)
   }, [])
 
   useEffect(() => {
@@ -59,7 +80,8 @@ export function TopBar() {
     router.refresh()
   }
 
-  const title = id ? 'Customer 360' : TITLES[pathname] ?? 'Crestline Core'
+  const key = titleKey(pathname, !!id)
+  const title = key ? t(key) : t('common.appName')
 
   return (
     <header
@@ -135,12 +157,16 @@ export function TopBar() {
               fontWeight: 700,
             }}
           >
-            Core Sync
+            {t('nav.coreSync')}
           </span>
         </div>
         {agent && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ textAlign: 'right', lineHeight: 1.15 }}>
+            <Link
+              href="/profile"
+              title={t('nav.profile')}
+              style={{ textAlign: 'right', lineHeight: 1.15, textDecoration: 'none' }}
+            >
               <div style={{ color: 'var(--ink)', fontWeight: 600, fontSize: 13 }}>
                 {agent.full_name}
               </div>
@@ -153,13 +179,13 @@ export function TopBar() {
                   fontWeight: 700,
                 }}
               >
-                {agent.role}
+                {t(`common.roles.${agent.role}`)}
               </div>
-            </div>
+            </Link>
             <Link
               href="/change-password"
-              title="Change password"
-              aria-label="Change password"
+              title={t('nav.changePassword')}
+              aria-label={t('nav.changePassword')}
               style={{
                 background: 'transparent',
                 border: '1px solid var(--border-2)',
@@ -184,8 +210,8 @@ export function TopBar() {
             </Link>
             <button
               onClick={handleLogout}
-              title="Sign out"
-              aria-label="Sign out"
+              title={t('nav.signOut')}
+              aria-label={t('nav.signOut')}
               style={{
                 background: 'transparent',
                 border: '1px solid var(--border-2)',

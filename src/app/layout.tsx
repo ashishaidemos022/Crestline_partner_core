@@ -1,14 +1,17 @@
 import type { Metadata } from 'next'
 import { AppShell } from '@/components/layout/AppShell'
+import { I18nProvider } from '@/i18n/I18nProvider'
+import { getServerLocale } from '@/i18n/server'
 import './globals.css'
 
 export const metadata: Metadata = {
   title: 'Crestline Core — CSR Workbench',
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = await getServerLocale()
   return (
-    <html lang="en">
+    <html lang={locale}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
@@ -18,7 +21,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body>
-        <AppShell>{children}</AppShell>
+        <I18nProvider initialLocale={locale}>
+          <AppShell>{children}</AppShell>
+        </I18nProvider>
       </body>
     </html>
   )

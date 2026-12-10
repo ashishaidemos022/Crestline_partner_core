@@ -1,12 +1,16 @@
-const ORDER: { key: string; label: string; color: string }[] = [
-  { key: 'reported',            label: 'Reported',            color: '#b65433' }, // rust
-  { key: 'assigned',            label: 'Assigned',            color: '#3D4A6B' }, // indigo-slate
-  { key: 'under_investigation', label: 'Under Investigation', color: '#C07B2C' }, // burnt orange
-  { key: 'estimate_pending',    label: 'Estimate Pending',    color: '#B88A3A' }, // gold
-  { key: 'closed',              label: 'Closed',              color: '#5d6471' }, // muted slate
+import { useT } from '../../i18n/I18nProvider'
+import type { TKey } from '../../i18n/dictionaries'
+
+const ORDER: { key: string; label: TKey; color: string }[] = [
+  { key: 'reported',            label: 'shared.claimStatus.reported', color: '#b65433' }, // rust
+  { key: 'assigned',            label: 'shared.claimStatus.assigned', color: '#3D4A6B' }, // indigo-slate
+  { key: 'under_investigation', label: 'shared.claimStatus.under_investigation', color: '#C07B2C' }, // burnt orange
+  { key: 'estimate_pending',    label: 'shared.claimStatus.estimate_pending', color: '#B88A3A' }, // gold
+  { key: 'closed',              label: 'shared.claimStatus.closed', color: '#5d6471' }, // muted slate
 ]
 
 export function ClaimFunnel({ counts }: { counts: Record<string, number> }) {
+  const t = useT()
   const max = Math.max(1, ...ORDER.map((s) => counts[s.key] ?? 0))
 
   return (
@@ -26,7 +30,7 @@ export function ClaimFunnel({ counts }: { counts: Record<string, number> }) {
                 fontWeight: 700,
               }}
             >
-              {s.label}
+              {t(s.label)}
             </div>
             <div
               style={{

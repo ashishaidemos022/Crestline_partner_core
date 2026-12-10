@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { useI18n } from '../../i18n/I18nProvider'
 
 export type BadgeVariant =
   // LOB
@@ -92,9 +93,12 @@ export function Badge({
   title?: string
   size?: 'xs' | 'sm' | 'md'
 }) {
+  const { tMaybe } = useI18n()
   const v = (variant as BadgeVariant) in MAP ? (variant as BadgeVariant) : 'neutral'
   const cfg = MAP[v]
-  const label = children ?? cfg.label ?? String(variant).toUpperCase().replace(/_/g, ' ')
+  const label =
+    children ??
+    tMaybe(`shared.badge.${variant}`, cfg.label ?? String(variant).toUpperCase().replace(/_/g, ' '))
   const px = size === 'xs' ? '6px' : size === 'md' ? '12px' : '9px'
   const py = size === 'xs' ? '2px' : size === 'md' ? '5px' : '3px'
   const fs = size === 'xs' ? '10px' : size === 'md' ? '13px' : '11px'

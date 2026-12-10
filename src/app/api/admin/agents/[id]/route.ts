@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/admin-guard'
 import { supabaseAdmin } from '@/lib/supabase-server'
+import { isLocale } from '@/i18n/config'
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAdmin()
@@ -8,7 +9,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   const { id } = await params
 
-  let body: { full_name?: string; role?: string; is_active?: boolean }
+  let body: { full_name?: string; role?: string; is_active?: boolean; preferred_language?: string }
   try {
     body = await req.json()
   } catch {
@@ -33,6 +34,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     patch.is_active = body.is_active
   }
 
+  if (body.preferred_language !== undefined) {
+    if (!isLocale(body.preferred_language)) {
+      return NextResponse.json({ error: "preferred_language must be 'en' or 'es'" }, { status: 400 })
+    }
+    patch.preferred_language = body.preferred_language
+  }
+
   if (Object.keys(patch).length === 0) {
     return NextResponse.json({ error: 'No editable fields provided' }, { status: 400 })
   }
@@ -41,7 +49,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     .from('agents')
     .update(patch)
     .eq('id', id)
-    .select('id, email, full_name, role, is_active, must_change_password, last_login_at, created_at')
+    .select('id, email, full_name, role, is_active, must_change_password, preferred_language, last_login_at, created_at')
     .single()
 
   if (error || !updated) {

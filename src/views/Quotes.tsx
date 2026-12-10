@@ -9,15 +9,18 @@ import { EmptyState } from '../components/shared/EmptyState'
 import { SectionHeader } from '../components/shared/SectionHeader'
 import { Badge } from '../components/shared/Badge'
 import { fmtUSD, fmtDate } from '../lib/format'
+import { useI18n } from '../i18n/I18nProvider'
+import type { TKey } from '../i18n/dictionaries'
 
-const WIZARD_STEPS = [
-  { key: 'applicant', label: 'Applicant', icon: User, description: 'Primary insured, household, prior carrier' },
-  { key: 'risk', label: 'Risk', icon: Home, description: 'Dwelling or vehicle, garaging, usage' },
-  { key: 'coverage', label: 'Coverage', icon: Shield, description: 'Limits, deductibles, endorsements' },
-  { key: 'review', label: 'Review & Bind', icon: Check, description: 'Disclosures, signature, effective date' },
+const WIZARD_STEPS: { key: string; label: TKey; icon: typeof User; description: TKey }[] = [
+  { key: 'applicant', label: 'quotes.steps.applicant.label', icon: User, description: 'quotes.steps.applicant.description' },
+  { key: 'risk', label: 'quotes.steps.risk.label', icon: Home, description: 'quotes.steps.risk.description' },
+  { key: 'coverage', label: 'quotes.steps.coverage.label', icon: Shield, description: 'quotes.steps.coverage.description' },
+  { key: 'review', label: 'quotes.steps.review.label', icon: Check, description: 'quotes.steps.review.description' },
 ]
 
 export function Quotes() {
+  const { t, tMaybe } = useI18n()
   const [quotes, setQuotes] = useState<Quote[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -56,14 +59,13 @@ export function Quotes() {
                 textTransform: 'uppercase',
               }}
             >
-              New Business
+              {t('quotes.newBusiness')}
             </div>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: 44, marginTop: 4 }}>
-              Start a quote
+              {t('quotes.startQuote')}
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', maxWidth: 520, marginTop: 8 }}>
-              Bind a Crestline Auto, Home, or Umbrella policy in four steps. CSRs can begin on behalf of
-              a caller or attach an in-flight quote to an existing customer.
+              {t('quotes.intro')}
             </div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -79,9 +81,9 @@ export function Quotes() {
                 cursor: 'pointer',
                 letterSpacing: '0.04em',
               }}
-              onClick={() => alert('Demo only — would launch the quote wizard.')}
+              onClick={() => alert(t('quotes.demoAlert'))}
             >
-              + NEW QUOTE
+              {t('quotes.newQuoteButton')}
             </button>
             <div style={{ fontSize: 11, color: 'var(--text-dim)', textAlign: 'right' }}>
               TX · CO · FL · WA · AZ
@@ -112,7 +114,7 @@ export function Quotes() {
                   letterSpacing: '0.14em',
                 }}
               >
-                STEP {i + 1}
+                {t('quotes.stepN', { n: i + 1 })}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
                 <div
@@ -129,23 +131,23 @@ export function Quotes() {
                 >
                   <s.icon size={14} />
                 </div>
-                <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: 15 }}>{s.label}</div>
+                <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: 15 }}>{t(s.label)}</div>
               </div>
-              <div style={{ marginTop: 10, fontSize: 12, color: 'var(--text-dim)' }}>{s.description}</div>
+              <div style={{ marginTop: 10, fontSize: 12, color: 'var(--text-dim)' }}>{t(s.description)}</div>
             </motion.div>
           ))}
         </div>
       </div>
 
       <div className="card" style={{ padding: 18 }}>
-        <SectionHeader eyebrow="Pipeline" title="In-flight Quotes" />
+        <SectionHeader eyebrow={t('quotes.pipeline')} title={t('quotes.inFlight')} />
         {loading ? (
-          <div style={{ color: 'var(--text-dim)', fontSize: 13 }}>Loading…</div>
+          <div style={{ color: 'var(--text-dim)', fontSize: 13 }}>{t('quotes.loading')}</div>
         ) : quotes.length === 0 ? (
           <EmptyState
             icon={<FilePlus size={32} />}
-            title="No quotes in flight"
-            description="Quotes you start from Customer 360 or the “New Quote” button will show up here with reference numbers, estimated premium, and coverage level."
+            title={t('quotes.emptyTitle')}
+            description={t('quotes.emptyDescription')}
             compact
           />
         ) : (
@@ -165,10 +167,10 @@ export function Quotes() {
               >
                 <div style={{ fontFamily: 'var(--font-mono)' }}>{q.reference_number}</div>
                 <div>{q.contact_name ?? '—'}</div>
-                <div><Badge variant={q.status ?? 'neutral'} size="xs">{(q.status ?? '—').toUpperCase()}</Badge></div>
+                <div><Badge variant={q.status ?? 'neutral'} size="xs">{(q.status ? tMaybe(`quotes.status.${q.status}`, q.status) : '—').toUpperCase()}</Badge></div>
                 <div style={{ fontFamily: 'var(--font-display)', fontSize: 22 }}>{fmtUSD(q.estimated_premium)}</div>
                 <div style={{ fontSize: 11, color: 'var(--text-dim)', textAlign: 'right' }}>
-                  expires {fmtDate(q.expires_at)}
+                  {t('quotes.expires', { date: fmtDate(q.expires_at) })}
                 </div>
               </div>
             ))}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import {
@@ -36,27 +36,43 @@ import { SectionHeader } from '../components/shared/SectionHeader'
 import { StatusPulse } from '../components/shared/StatusPulse'
 import { fmtUSD, fmtUSDcents, fmtDate, fmtRel, fmtPhone, daysUntil, daysBetween } from '../lib/format'
 import type { Policy } from '../lib/types'
+import { useI18n, useT } from '../i18n/I18nProvider'
+import type { TFn, TKey } from '../i18n/dictionaries'
 
 type TabKey = 'policies' | 'claims' | 'billing' | 'quotes'
 
-const TAB_DEFS: { key: TabKey; label: string; icon: typeof FileText }[] = [
-  { key: 'policies', label: 'Policies', icon: FileText },
-  { key: 'claims', label: 'Claims', icon: AlertTriangle },
-  { key: 'billing', label: 'Billing', icon: CreditCard },
-  { key: 'quotes', label: 'Quotes & Activity', icon: Zap },
+const TAB_DEFS: { key: TabKey; label: TKey; icon: typeof FileText }[] = [
+  { key: 'policies', label: 'customer360.tabs.policies', icon: FileText },
+  { key: 'claims', label: 'customer360.tabs.claims', icon: AlertTriangle },
+  { key: 'billing', label: 'customer360.tabs.billing', icon: CreditCard },
+  { key: 'quotes', label: 'customer360.tabs.quotes', icon: Zap },
 ]
+
+/** Pick the singular or plural key for n. */
+function plural(t: TFn, n: number, one: TKey, many: TKey) {
+  return t(n === 1 ? one : many, { n })
+}
+
+/** Like t(), but {placeholders} may be React nodes (e.g. bold counts). */
+function richT(template: string, nodes: Record<string, React.ReactNode>): React.ReactNode[] {
+  return template.split(/(\{\w+\})/g).map((part, i) => {
+    const m = part.match(/^\{(\w+)\}$/)
+    return <Fragment key={i}>{m && m[1] in nodes ? nodes[m[1]] : part}</Fragment>
+  })
+}
 
 export function Customer360() {
   const { id } = useParams<{ id: string }>()
   const data = useCustomer360(id)
   const [tab, setTab] = useState<TabKey>('policies')
   const { isAdmin } = useSessionAgent()
+  const { t, tMaybe } = useI18n()
 
   if (data.loading && !data.customer) {
-    return <div style={{ padding: 40, color: 'var(--text-dim)' }}>Loading customer…</div>
+    return <div style={{ padding: 40, color: 'var(--text-dim)' }}>{t('customer360.loading')}</div>
   }
   if (!data.customer) {
-    return <EmptyState title="Customer not found" description="This record may have been removed." />
+    return <EmptyState title={t('customer360.notFound')} description={t('customer360.notFoundDescription')} />
   }
   const c = data.customer
 
@@ -115,31 +131,36 @@ export function Customer360() {
               gap: 8,
             }}
           >
-            <GlanceTile label="Policies" value={data.policies.length} color="sky" />
+            <GlanceTile label={t('customer360.glance.policies')} value={data.policies.length} color="sky" />
             <GlanceTile
-              label="Balance"
+              label={t('customer360.glance.balance')}
               value={fmtUSD(data.billingAccount?.balance ?? 0)}
               color={data.billingAccount?.status === 'past_due' ? 'amber' : 'green'}
               small
             />
-            <GlanceTile label="Open Claims" value={openClaims.length} color={openClaims.length > 0 ? 'red' : 'green'} />
+            <GlanceTile label={t('customer360.glance.openClaims')} value={openClaims.length} color={openClaims.length > 0 ? 'red' : 'green'} />
           </div>
         </div>
 
         {/* Auth strip */}
         <div className="card" style={{ padding: 14 }}>
-          <SectionHeader eyebrow="Identity · Talkdesk" title="Auth & OTP" />
+          <SectionHeader eyebrow={t('customer360.auth.eyebrow')} title={t('customer360.auth.title')} />
           <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
             <ShieldCheck size={28} color={lastSuccessAuth ? 'var(--green)' : 'var(--text-dim)'} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-                Last success
+                {t('customer360.auth.lastSuccess')}
               </div>
               <div style={{ fontSize: 13 }}>
-                {lastSuccessAuth ? fmtRel(lastSuccessAuth.created_at) : 'Never'}
+                {lastSuccessAuth ? fmtRel(lastSuccessAuth.created_at) : t('customer360.auth.never')}
                 {lastSuccessAuth?.delivery_method && (
                   <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>
-                    via {lastSuccessAuth.delivery_method.toUpperCase()}
+                    {t('customer360.auth.via', {
+                      method: tMaybe(
+                        `customer360.delivery.${lastSuccessAuth.delivery_method}`,
+                        lastSuccessAuth.delivery_method,
+                      ).toUpperCase(),
+                    })}
                   </span>
                 )}
               </div>
@@ -155,7 +176,7 @@ export function Customer360() {
                 fontWeight: 700,
               }}
             >
-              {failed30d.length} fail / 30d
+              {t('customer360.auth.failed30d', { n: failed30d.length })}
             </div>
           </div>
           {data.authEvents.length > 0 && (
@@ -182,8 +203,12 @@ export function Customer360() {
                       background: e.result === 'success' ? 'var(--green)' : 'var(--red)',
                     }}
                   />
-                  <span style={{ color: 'var(--text-dim)' }}>{e.event_type}</span>
-                  <span style={{ color: 'var(--text-muted)' }}>{e.delivery_method ?? '—'}</span>
+                  <span style={{ color: 'var(--text-dim)' }}>
+                    {tMaybe(`customer360.eventType.${e.event_type}`, e.event_type)}
+                  </span>
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    {e.delivery_method ? tMaybe(`customer360.delivery.${e.delivery_method}`, e.delivery_method) : '—'}
+                  </span>
                   <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
                     {fmtRel(e.created_at)}
                   </span>
@@ -200,9 +225,9 @@ export function Customer360() {
 
         {/* Payment methods */}
         <div className="card" style={{ padding: 14 }}>
-          <SectionHeader eyebrow="On file" title="Payment Methods" />
+          <SectionHeader eyebrow={t('customer360.paymentMethods.eyebrow')} title={t('customer360.paymentMethods.title')} />
           {data.paymentMethods.length === 0 && (
-            <div style={{ color: 'var(--text-dim)', fontSize: 12 }}>No methods on file.</div>
+            <div style={{ color: 'var(--text-dim)', fontSize: 12 }}>{t('customer360.paymentMethods.none')}</div>
           )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {data.paymentMethods.map((pm) => (
@@ -226,7 +251,7 @@ export function Customer360() {
                     ·{pm.last_four}
                   </span>
                 </div>
-                {pm.is_default && <Badge variant="active" size="xs">DEFAULT</Badge>}
+                {pm.is_default && <Badge variant="active" size="xs">{t('customer360.paymentMethods.default')}</Badge>}
               </div>
             ))}
           </div>
@@ -266,7 +291,7 @@ export function Customer360() {
                 }}
               >
                 <Icon size={14} />
-                {label}
+                {t(label)}
                 {key === 'claims' && openClaims.length > 0 && (
                   <span
                     style={{
@@ -320,6 +345,7 @@ function DangerZone({
   counts: { policies: number; claims: number; payments: number; billing: number; paymentMethods: number }
 }) {
   const router = useRouter()
+  const t = useT()
   const [confirming, setConfirming] = useState(false)
   const [typedName, setTypedName] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -332,14 +358,14 @@ function DangerZone({
       const res = await fetch(`/api/admin/customers/${customerId}`, { method: 'DELETE' })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(body.error ?? 'Could not delete customer')
+        setError(body.error ?? t('customer360.danger.deleteFailed'))
         setDeleting(false)
         return
       }
       router.push('/customers')
       router.refresh()
     } catch {
-      setError('Network error — please try again')
+      setError(t('common.errors.network'))
       setDeleting(false)
     }
   }
@@ -349,17 +375,20 @@ function DangerZone({
       className="card"
       style={{ padding: 20, borderColor: 'rgba(165, 63, 43, 0.4)', background: 'rgba(165, 63, 43, 0.04)' }}
     >
-      <SectionHeader eyebrow="Admin · Irreversible" title="Danger zone" />
+      <SectionHeader eyebrow={t('customer360.danger.eyebrow')} title={t('customer360.danger.title')} />
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ flex: 1, minWidth: 240 }}>
           <div style={{ fontSize: 13, color: 'var(--text)' }}>
-            Edit identity fields or remove this customer entirely. Removal cascades to all
-            associated policies, vehicles, drivers, claims, billing, payment methods, and payments.
+            {t('customer360.danger.description')}
           </div>
           <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
-            {counts.policies} polic{counts.policies === 1 ? 'y' : 'ies'} · {counts.claims} claim{counts.claims === 1 ? '' : 's'} ·{' '}
-            {counts.billing} billing · {counts.payments} payment{counts.payments === 1 ? '' : 's'} ·{' '}
-            {counts.paymentMethods} method{counts.paymentMethods === 1 ? '' : 's'}
+            {[
+              plural(t, counts.policies, 'customer360.danger.counts.policyOne', 'customer360.danger.counts.policyMany'),
+              plural(t, counts.claims, 'customer360.danger.counts.claimOne', 'customer360.danger.counts.claimMany'),
+              t('customer360.danger.counts.billing', { n: counts.billing }),
+              plural(t, counts.payments, 'customer360.danger.counts.paymentOne', 'customer360.danger.counts.paymentMany'),
+              plural(t, counts.paymentMethods, 'customer360.danger.counts.methodOne', 'customer360.danger.counts.methodMany'),
+            ].join(' · ')}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
@@ -381,7 +410,7 @@ function DangerZone({
               textDecoration: 'none',
             }}
           >
-            <Pencil size={14} /> Edit
+            <Pencil size={14} /> {t('common.actions.edit')}
           </Link>
           <button
             onClick={() => setConfirming(true)}
@@ -401,7 +430,7 @@ function DangerZone({
               cursor: 'pointer',
             }}
           >
-            <Trash2 size={14} /> Delete customer
+            <Trash2 size={14} /> {t('customer360.danger.deleteCustomer')}
           </button>
         </div>
       </div>
@@ -428,26 +457,51 @@ function DangerZone({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <ShieldAlert size={20} color="#8f381f" />
-                <div style={{ fontFamily: 'var(--font-heading)', fontSize: 18 }}>Delete {customerName}?</div>
+                <div style={{ fontFamily: 'var(--font-heading)', fontSize: 18 }}>{t('customer360.danger.confirmTitle', { name: customerName })}</div>
               </div>
               <button
                 onClick={() => !deleting && setConfirming(false)}
-                aria-label="Close"
+                aria-label={t('common.actions.close')}
                 style={{ background: 'transparent', border: 0, color: 'var(--text-dim)', cursor: 'pointer' }}
               >
                 <X size={18} />
               </button>
             </div>
             <div style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.5 }}>
-              This will permanently remove the customer and cascade through{' '}
-              <b>{counts.policies}</b> polic{counts.policies === 1 ? 'y' : 'ies'},{' '}
-              <b>{counts.claims}</b> claim{counts.claims === 1 ? '' : 's'},{' '}
-              <b>{counts.billing}</b> billing account, <b>{counts.payments}</b> payment
-              {counts.payments === 1 ? '' : 's'}, and <b>{counts.paymentMethods}</b> payment method
-              {counts.paymentMethods === 1 ? '' : 's'}. This cannot be undone.
+              {richT(t('customer360.danger.confirmBody'), {
+                policies: (
+                  <>
+                    <b>{counts.policies}</b>{' '}
+                    {t(counts.policies === 1 ? 'customer360.danger.confirm.policyOne' : 'customer360.danger.confirm.policyMany')}
+                  </>
+                ),
+                claims: (
+                  <>
+                    <b>{counts.claims}</b>{' '}
+                    {t(counts.claims === 1 ? 'customer360.danger.confirm.claimOne' : 'customer360.danger.confirm.claimMany')}
+                  </>
+                ),
+                billing: (
+                  <>
+                    <b>{counts.billing}</b> {t('customer360.danger.confirm.billing')}
+                  </>
+                ),
+                payments: (
+                  <>
+                    <b>{counts.payments}</b>{' '}
+                    {t(counts.payments === 1 ? 'customer360.danger.confirm.paymentOne' : 'customer360.danger.confirm.paymentMany')}
+                  </>
+                ),
+                methods: (
+                  <>
+                    <b>{counts.paymentMethods}</b>{' '}
+                    {t(counts.paymentMethods === 1 ? 'customer360.danger.confirm.methodOne' : 'customer360.danger.confirm.methodMany')}
+                  </>
+                ),
+              })}
             </div>
             <div style={{ marginTop: 14, fontSize: 11, color: 'var(--text-dim)', letterSpacing: '0.14em', textTransform: 'uppercase', fontWeight: 700 }}>
-              Type the customer&apos;s name to confirm
+              {t('customer360.danger.typeToConfirm')}
             </div>
             <div style={{ marginTop: 6, background: 'var(--surface-2)', border: '1px solid var(--border-2)', borderRadius: 10, padding: '10px 14px' }}>
               <input
@@ -490,7 +544,7 @@ function DangerZone({
                   cursor: deleting ? 'not-allowed' : 'pointer',
                 }}
               >
-                Cancel
+                {t('common.actions.cancel')}
               </button>
               <button
                 onClick={handleDelete}
@@ -515,7 +569,7 @@ function DangerZone({
                   gap: 8,
                 }}
               >
-                <Trash2 size={14} /> {deleting ? 'Deleting…' : 'Delete forever'}
+                <Trash2 size={14} /> {deleting ? t('common.actions.deleting') : t('customer360.danger.deleteForever')}
               </button>
             </div>
           </div>
@@ -576,9 +630,10 @@ function GlanceTile({
 function BillingMini({ account }: { account: import('../lib/types').BillingAccount & { payments: import('../lib/types').Payment[] } }) {
   const pastDue = account.status === 'past_due'
   const lastPayment = account.payments?.[0]
+  const { t, tMaybe } = useI18n()
   const inner = (
     <div className={pastDue ? '' : 'card'} style={{ padding: pastDue ? 0 : 18 }}>
-      <SectionHeader eyebrow="BillingCenter" title="Current Balance" />
+      <SectionHeader eyebrow={t('nav.billingCenter')} title={t('customer360.billingMini.title')} />
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
         <div style={{ fontFamily: 'var(--font-display)', fontSize: 46, lineHeight: 1, color: pastDue ? 'var(--amber)' : 'var(--text)' }}>
           {fmtUSD(account.balance)}
@@ -587,19 +642,24 @@ function BillingMini({ account }: { account: import('../lib/types').BillingAccou
       </div>
       <div style={{ marginTop: 10, fontSize: 12, color: 'var(--text-dim)', display: 'flex', gap: 14, flexWrap: 'wrap' }}>
         <span>
-          Due <span style={{ color: 'var(--text)' }}>{fmtDate(account.due_date)}</span>
+          {t('customer360.billingMini.due')} <span style={{ color: 'var(--text)' }}>{fmtDate(account.due_date)}</span>
         </span>
-        <span>· {account.payment_frequency}</span>
         <span>
-          · Autopay{' '}
+          ·{' '}
+          {account.payment_frequency
+            ? tMaybe(`customer360.frequency.${account.payment_frequency}`, account.payment_frequency)
+            : account.payment_frequency}
+        </span>
+        <span>
+          · {t('customer360.billingMini.autopay')}{' '}
           <span style={{ color: account.autopay_enabled ? 'var(--green)' : 'var(--text-muted)' }}>
-            {account.autopay_enabled ? 'on' : 'off'}
+            {account.autopay_enabled ? t('customer360.billingMini.on') : t('customer360.billingMini.off')}
           </span>
         </span>
         <span>
-          · Paperless{' '}
+          · {t('customer360.billingMini.paperless')}{' '}
           <span style={{ color: account.paperless_enabled ? 'var(--green)' : 'var(--text-muted)' }}>
-            {account.paperless_enabled ? 'on' : 'off'}
+            {account.paperless_enabled ? t('customer360.billingMini.on') : t('customer360.billingMini.off')}
           </span>
         </span>
       </div>
@@ -617,7 +677,7 @@ function BillingMini({ account }: { account: import('../lib/types').BillingAccou
           }}
         >
           <div>
-            Last payment{' '}
+            {t('customer360.billingMini.lastPayment')}{' '}
             <span style={{ color: 'var(--text-dim)' }}>{fmtRel(lastPayment.created_at)}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -635,8 +695,15 @@ function BillingMini({ account }: { account: import('../lib/types').BillingAccou
 }
 
 function PoliciesTab({ policies }: { policies: ReturnType<typeof useCustomer360>['policies'] }) {
+  const t = useT()
   if (policies.length === 0) {
-    return <EmptyState icon={<FileText size={28} />} title="No policies" description="This customer has no policies in force." />
+    return (
+      <EmptyState
+        icon={<FileText size={28} />}
+        title={t('customer360.policies.empty')}
+        description={t('customer360.policies.emptyDescription')}
+      />
+    )
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -662,6 +729,7 @@ function PolicyCard({
     drivers: import('../lib/types').Driver[]
   }
 }) {
+  const { t, tMaybe } = useI18n()
   const days = daysUntil(policy.expiration_date)
   const renewalColor = days <= 14 ? 'var(--red)' : days <= 45 ? 'var(--amber)' : 'var(--text-dim)'
   const Icon = policy.type === 'auto' ? Car : policy.type === 'home' ? HomeIcon : Umbrella
@@ -692,7 +760,7 @@ function PolicyCard({
           <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
             {fmtDate(policy.effective_date)} → {fmtDate(policy.expiration_date)}
             <span style={{ color: renewalColor, marginLeft: 10 }}>
-              · Renews in {days}d
+              · {t('customer360.policies.renewsIn', { days })}
             </span>
           </div>
         </div>
@@ -701,7 +769,7 @@ function PolicyCard({
             {fmtUSD(policy.premium_amount)}
           </div>
           <div style={{ fontSize: 10, color: 'var(--text-dim)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>
-            Annual premium
+            {t('customer360.policies.annualPremium')}
           </div>
         </div>
       </div>
@@ -718,7 +786,7 @@ function PolicyCard({
               marginBottom: 8,
             }}
           >
-            Covered Vehicles
+            {t('customer360.policies.coveredVehicles')}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
             {policy.vehicles.map((v) => (
@@ -744,14 +812,16 @@ function PolicyCard({
                   {v.ownership && <Badge variant={v.ownership} size="xs" />}
                   {v.usage && (
                     <span style={{ fontSize: 10, color: 'var(--text-dim)', alignSelf: 'center' }}>
-                      {v.usage}
-                      {v.annual_mileage ? ` · ${v.annual_mileage.toLocaleString()}mi/yr` : ''}
+                      {tMaybe(`customer360.usage.${v.usage}`, v.usage)}
+                      {v.annual_mileage
+                        ? ` · ${t('customer360.policies.milesPerYear', { miles: v.annual_mileage.toLocaleString('en-US') })}`
+                        : ''}
                     </span>
                   )}
                 </div>
                 {v.lienholder_name && (
                   <div style={{ marginTop: 6, fontSize: 11, color: 'var(--text-dim)' }}>
-                    Lienholder: {v.lienholder_name}
+                    {t('customer360.policies.lienholder', { name: v.lienholder_name })}
                   </div>
                 )}
               </div>
@@ -772,7 +842,7 @@ function PolicyCard({
               marginBottom: 8,
             }}
           >
-            Rated Drivers
+            {t('customer360.policies.ratedDrivers')}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {policy.drivers.map((d) => (
@@ -814,7 +884,7 @@ function PolicyCard({
               marginBottom: 8,
             }}
           >
-            Insured Dwelling
+            {t('customer360.policies.insuredDwelling')}
           </div>
           <div
             style={{
@@ -834,8 +904,9 @@ function PolicyCard({
 }
 
 function ClaimsTab({ claims }: { claims: import('../lib/types').Claim[] }) {
+  const t = useT()
   if (claims.length === 0) {
-    return <EmptyState icon={<AlertTriangle size={28} />} title="No claims on file" />
+    return <EmptyState icon={<AlertTriangle size={28} />} title={t('customer360.claims.empty')} />
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -869,7 +940,7 @@ function ClaimsTab({ claims }: { claims: import('../lib/types').Claim[] }) {
             )}
             {c.police_report_number && (
               <div style={{ color: 'var(--text-dim)' }}>
-                Police Report{' '}
+                {t('customer360.claims.policeReport')}{' '}
                 <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)' }}>
                   {c.police_report_number}
                 </span>
@@ -893,7 +964,7 @@ function ClaimsTab({ claims }: { claims: import('../lib/types').Claim[] }) {
               <Avatar first={c.adjuster_name.split(' ')[0]} last={c.adjuster_name.split(' ')[1] ?? ''} id={c.id} size={30} />
               <div>
                 <div style={{ fontWeight: 500 }}>{c.adjuster_name}</div>
-                <div style={{ color: 'var(--text-dim)' }}>Assigned adjuster</div>
+                <div style={{ color: 'var(--text-dim)' }}>{t('customer360.claims.assignedAdjuster')}</div>
               </div>
               <div style={{ display: 'flex', gap: 12 }}>
                 {c.adjuster_phone && <CopyField value={c.adjuster_phone} dim>{fmtPhone(c.adjuster_phone)}</CopyField>}
@@ -914,8 +985,9 @@ function BillingTab({
   account: (import('../lib/types').BillingAccount & { payments: import('../lib/types').Payment[] }) | null
   methods: import('../lib/types').PaymentMethod[]
 }) {
+  const { t, tMaybe } = useI18n()
   if (!account) {
-    return <EmptyState icon={<Wallet size={28} />} title="No billing account" />
+    return <EmptyState icon={<Wallet size={28} />} title={t('customer360.billing.empty')} />
   }
   const methodById = useMemo(() => {
     const m: Record<string, import('../lib/types').PaymentMethod> = {}
@@ -928,12 +1000,19 @@ function BillingTab({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="card" style={{ padding: 18 }}>
-        <SectionHeader eyebrow="Summary" title="Account" />
+        <SectionHeader eyebrow={t('customer360.billing.summaryEyebrow')} title={t('customer360.billing.accountTitle')} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
-          <KV label="Balance" value={fmtUSD(account.balance)} />
-          <KV label="Status" value={<Badge variant={account.status} size="xs" />} />
-          <KV label="Cadence" value={account.payment_frequency ?? '—'} />
-          <KV label="Next due" value={fmtDate(account.due_date)} />
+          <KV label={t('customer360.billing.balance')} value={fmtUSD(account.balance)} />
+          <KV label={t('customer360.billing.status')} value={<Badge variant={account.status} size="xs" />} />
+          <KV
+            label={t('customer360.billing.cadence')}
+            value={
+              account.payment_frequency
+                ? tMaybe(`customer360.frequency.${account.payment_frequency}`, account.payment_frequency)
+                : '—'
+            }
+          />
+          <KV label={t('customer360.billing.nextDue')} value={fmtDate(account.due_date)} />
         </div>
       </div>
 
@@ -943,11 +1022,15 @@ function BillingTab({
             <ShieldAlert size={28} color="var(--red)" />
             <div style={{ flex: 1 }}>
               <div style={{ fontFamily: 'var(--font-heading)', fontSize: 16 }}>
-                Payment failed · {failed.length} attempt{failed.length > 1 ? 's' : ''}
+                {failed.length > 1
+                  ? t('customer360.billing.paymentFailed', { n: failed.length })
+                  : t('customer360.billing.paymentFailedOne')}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
-                Most recent {fmtRel(failed[0].created_at)} · {fmtUSDcents(failed[0].amount)}. Retry with the default
-                method on file to bring the account current.
+                {t('customer360.billing.failedDetail', {
+                  when: fmtRel(failed[0].created_at),
+                  amount: fmtUSDcents(failed[0].amount),
+                })}
               </div>
             </div>
             <button
@@ -963,9 +1046,9 @@ function BillingTab({
                 cursor: 'pointer',
                 boxShadow: '0 10px 24px rgba(182, 84, 51, 0.28)',
               }}
-              onClick={() => alert('Demo only — would retry default payment method.')}
+              onClick={() => alert(t('customer360.billing.retryDemo'))}
             >
-              Retry payment
+              {t('customer360.billing.retryPayment')}
             </button>
           </div>
         </StatusPulse>
@@ -984,7 +1067,7 @@ function BillingTab({
         >
           <Zap size={20} color="var(--amber)" />
           <div style={{ flex: 1, fontSize: 13 }}>
-            Autopay is off. Enroll to prevent future lapses and save the CSR a call.
+            {t('customer360.billing.autopayNudge')}
           </div>
           <button
             style={{
@@ -996,15 +1079,15 @@ function BillingTab({
               fontSize: 12,
               cursor: 'pointer',
             }}
-            onClick={() => alert('Demo only — would enroll in autopay.')}
+            onClick={() => alert(t('customer360.billing.enrollDemo'))}
           >
-            Enroll
+            {t('customer360.billing.enroll')}
           </button>
         </div>
       )}
 
       <div className="card" style={{ padding: 18 }}>
-        <SectionHeader eyebrow="BillingCenter" title="Payment History" />
+        <SectionHeader eyebrow={t('nav.billingCenter')} title={t('customer360.billing.historyTitle')} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div
             style={{
@@ -1018,11 +1101,11 @@ function BillingTab({
               padding: '8px 12px',
             }}
           >
-            <div>Date</div>
-            <div>Amount</div>
-            <div>Status</div>
-            <div>Method</div>
-            <div>Confirmation</div>
+            <div>{t('customer360.billing.colDate')}</div>
+            <div>{t('customer360.billing.colAmount')}</div>
+            <div>{t('customer360.billing.colStatus')}</div>
+            <div>{t('customer360.billing.colMethod')}</div>
+            <div>{t('customer360.billing.colConfirmation')}</div>
           </div>
           {account.payments.map((p) => {
             const pm = p.payment_method_id ? methodById[p.payment_method_id] : undefined
@@ -1052,7 +1135,7 @@ function BillingTab({
           })}
           {account.payments.length === 0 && (
             <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-dim)', fontSize: 12 }}>
-              No payments on file.
+              {t('customer360.billing.noPayments')}
             </div>
           )}
         </div>
@@ -1068,21 +1151,22 @@ function QuotesActivityTab({
   quotes: import('../lib/types').Quote[]
   authEvents: import('../lib/types').AuthEvent[]
 }) {
+  const { t, tMaybe } = useI18n()
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="card" style={{ padding: 18 }}>
         <SectionHeader
-          eyebrow="Quoting"
-          title="In-flight Quotes"
+          eyebrow={t('customer360.quotes.eyebrow')}
+          title={t('customer360.quotes.title')}
           right={
             <Link href="/quotes" style={{ fontSize: 12, color: 'var(--sky)', textDecoration: 'none' }}>
-              Start a quote <ArrowUpRight size={12} style={{ verticalAlign: -1 }} />
+              {t('customer360.quotes.startQuote')} <ArrowUpRight size={12} style={{ verticalAlign: -1 }} />
             </Link>
           }
         />
         {quotes.length === 0 ? (
           <div style={{ padding: 14, color: 'var(--text-dim)', fontSize: 13 }}>
-            No active quotes for this customer. Start one to begin the bind flow.
+            {t('customer360.quotes.empty')}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1100,7 +1184,8 @@ function QuotesActivityTab({
                 <div>
                   <div style={{ fontFamily: 'var(--font-mono)' }}>{q.reference_number}</div>
                   <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-                    {q.coverage_level} · expires {fmtDate(q.expires_at)}
+                    {q.coverage_level ? tMaybe(`customer360.coverage.${q.coverage_level}`, q.coverage_level) : q.coverage_level}{' '}
+                    · {t('customer360.quotes.expires', { date: fmtDate(q.expires_at) })}
                   </div>
                 </div>
                 <div style={{ fontFamily: 'var(--font-display)', fontSize: 22 }}>{fmtUSD(q.estimated_premium)}</div>
@@ -1111,9 +1196,9 @@ function QuotesActivityTab({
       </div>
 
       <div className="card" style={{ padding: 18 }}>
-        <SectionHeader eyebrow="Identity audit" title="Auth Events" />
+        <SectionHeader eyebrow={t('customer360.authEvents.eyebrow')} title={t('customer360.authEvents.title')} />
         {authEvents.length === 0 ? (
-          <div style={{ color: 'var(--text-dim)', fontSize: 13 }}>No auth events logged.</div>
+          <div style={{ color: 'var(--text-dim)', fontSize: 13 }}>{t('customer360.authEvents.empty')}</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {authEvents.slice(0, 12).map((e) => (
@@ -1138,8 +1223,10 @@ function QuotesActivityTab({
                     background: e.result === 'success' ? 'var(--green)' : 'var(--red)',
                   }}
                 />
-                <span>{e.event_type}</span>
-                <span style={{ color: 'var(--text-dim)' }}>{e.delivery_method ?? '—'}</span>
+                <span>{tMaybe(`customer360.eventType.${e.event_type}`, e.event_type)}</span>
+                <span style={{ color: 'var(--text-dim)' }}>
+                  {e.delivery_method ? tMaybe(`customer360.delivery.${e.delivery_method}`, e.delivery_method) : '—'}
+                </span>
                 <span style={{ color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>{e.ip_address ?? '—'}</span>
                 <span style={{ color: 'var(--text-dim)', textAlign: 'right' }}>{fmtRel(e.created_at)}</span>
               </div>

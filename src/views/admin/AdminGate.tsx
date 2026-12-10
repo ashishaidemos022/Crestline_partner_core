@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ShieldAlert } from 'lucide-react'
 import type { SessionAgent } from '../../lib/agent-types'
+import { useT } from '../../i18n/I18nProvider'
 
 type Status = 'loading' | 'ok' | 'forbidden'
 
 export function AdminGate({ children }: { children: React.ReactNode }) {
   const router = useRouter()
+  const t = useT()
   const [status, setStatus] = useState<Status>('loading')
 
   useEffect(() => {
@@ -31,16 +33,16 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
   }, [router])
 
   if (status === 'loading') {
-    return <div style={{ padding: 40, color: 'var(--text-dim)' }}>Checking permissions…</div>
+    return <div style={{ padding: 40, color: 'var(--text-dim)' }}>{t('admin.gate.checking')}</div>
   }
   if (status === 'forbidden') {
     return (
       <div className="card" style={{ padding: 28, maxWidth: 520, display: 'flex', gap: 14, alignItems: 'center' }}>
         <ShieldAlert size={28} color="var(--red)" />
         <div>
-          <div style={{ fontFamily: 'var(--font-heading)', fontSize: 18 }}>Admin access required</div>
+          <div style={{ fontFamily: 'var(--font-heading)', fontSize: 18 }}>{t('admin.gate.requiredTitle')}</div>
           <div style={{ marginTop: 4, fontSize: 13, color: 'var(--text-dim)' }}>
-            This area is restricted to administrators. Ask an admin to elevate your account or sign in with one that has the role.
+            {t('admin.gate.requiredBody')}
           </div>
         </div>
       </div>

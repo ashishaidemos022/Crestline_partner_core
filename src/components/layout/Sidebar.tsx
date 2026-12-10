@@ -15,22 +15,25 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useSessionAgent } from '../../hooks/useSessionAgent'
+import { useT } from '../../i18n/I18nProvider'
+import type { TKey } from '../../i18n/dictionaries'
 
-type Item = { to: string; icon: LucideIcon; label: string; adminOnly?: boolean }
+type Item = { to: string; icon: LucideIcon; label: TKey; adminOnly?: boolean }
 const ITEMS: Item[] = [
-  { to: '/', icon: LayoutDashboard, label: 'Book Overview' },
-  { to: '/customers', icon: Users, label: 'Customers' },
-  { to: '/policies', icon: FileText, label: 'PolicyCenter' },
-  { to: '/claims', icon: AlertTriangle, label: 'ClaimCenter' },
-  { to: '/billing', icon: CreditCard, label: 'BillingCenter' },
-  { to: '/quotes', icon: FilePlus, label: 'Quotes' },
-  { to: '/activity', icon: ShieldCheck, label: 'Auth & Activity' },
-  { to: '/admin/agents', icon: UserCog, label: 'Agents', adminOnly: true },
+  { to: '/', icon: LayoutDashboard, label: 'nav.bookOverview' },
+  { to: '/customers', icon: Users, label: 'nav.customers' },
+  { to: '/policies', icon: FileText, label: 'nav.policyCenter' },
+  { to: '/claims', icon: AlertTriangle, label: 'nav.claimCenter' },
+  { to: '/billing', icon: CreditCard, label: 'nav.billingCenter' },
+  { to: '/quotes', icon: FilePlus, label: 'nav.quotes' },
+  { to: '/activity', icon: ShieldCheck, label: 'nav.activity' },
+  { to: '/admin/agents', icon: UserCog, label: 'nav.agents', adminOnly: true },
 ]
 
 export function Sidebar() {
   const pathname = usePathname() ?? '/'
   const { isAdmin } = useSessionAgent()
+  const t = useT()
   const visibleItems = ITEMS.filter((item) => !item.adminOnly || isAdmin)
   return (
     <aside
@@ -79,7 +82,7 @@ export function Sidebar() {
             fontWeight: 700,
           }}
         >
-          Core · CSR Workbench
+          {t('nav.tagline')}
         </div>
       </div>
       <nav style={{ display: 'flex', flexDirection: 'column', padding: '12px 0' }}>
@@ -107,7 +110,7 @@ export function Sidebar() {
               }}
             >
               <Icon size={18} />
-              <span>{label}</span>
+              <span>{t(label)}</span>
             </Link>
           )
         })}
@@ -132,7 +135,7 @@ export function Sidebar() {
               fontWeight: 700,
             }}
           >
-            Core Live
+            {t('nav.coreLive')}
           </span>
         </div>
       </div>

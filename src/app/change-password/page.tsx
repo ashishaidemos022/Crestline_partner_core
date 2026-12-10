@@ -4,9 +4,23 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Lock, ArrowRight, ShieldAlert } from 'lucide-react'
 import type { SessionAgent } from '@/lib/agent-types'
+import { useT } from '@/i18n/I18nProvider'
+import type { TKey } from '@/i18n/dictionaries'
+
+const SERVER_ERRORS: Record<string, TKey> = {
+  'Not authenticated': 'auth.serverErrors.notAuthenticated',
+  'Session expired': 'auth.serverErrors.sessionExpired',
+  'Current and new password required': 'auth.serverErrors.currentAndNewRequired',
+  'New password must be at least 8 characters': 'auth.changePassword.tooShort',
+  'Account unavailable': 'auth.serverErrors.accountUnavailable',
+  'Current password is incorrect': 'auth.serverErrors.currentIncorrect',
+  'Could not update password': 'auth.serverErrors.couldNotUpdate',
+  'Internal error': 'auth.serverErrors.internal',
+}
 
 export default function ChangePasswordPage() {
   const router = useRouter()
+  const t = useT()
   const [agent, setAgent] = useState<SessionAgent | null>(null)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -26,11 +40,11 @@ export default function ChangePasswordPage() {
     setError(null)
 
     if (newPassword.length < 8) {
-      setError('New password must be at least 8 characters')
+      setError(t('auth.changePassword.tooShort'))
       return
     }
     if (newPassword !== confirmPassword) {
-      setError("New password and confirmation don't match")
+      setError(t('auth.changePassword.mismatch'))
       return
     }
 
@@ -49,11 +63,12 @@ export default function ChangePasswordPage() {
         router.refresh()
       } else {
         const body = await res.json().catch(() => ({}))
-        setError(body.error ?? 'Could not change password')
+        const key = body.error ? SERVER_ERRORS[body.error] : undefined
+        setError(key ? t(key) : (body.error ?? t('auth.changePassword.failed')))
         setLoading(false)
       }
     } catch {
-      setError('Network error — please try again')
+      setError(t('common.errors.network'))
       setLoading(false)
     }
   }
@@ -104,7 +119,7 @@ export default function ChangePasswordPage() {
                 color: 'var(--ink)',
               }}
             >
-              {forced ? 'Set a new password' : 'Change password'}
+              {forced ? t('auth.changePassword.titleForced') : t('auth.changePassword.title')}
             </div>
             <div
               style={{
@@ -116,7 +131,7 @@ export default function ChangePasswordPage() {
                 marginTop: 4,
               }}
             >
-              Crestline · CSR Workbench
+              {t('auth.changePassword.tagline')}
             </div>
           </div>
         </div>
@@ -134,27 +149,27 @@ export default function ChangePasswordPage() {
               lineHeight: 1.45,
             }}
           >
-            Your password was set by an administrator. Please change it before continuing.
+            {t('auth.changePassword.forcedNotice')}
           </div>
         )}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <Field
-            label="Current password"
+            label={t('auth.changePassword.current')}
             value={currentPassword}
             onChange={setCurrentPassword}
             autoFocus
             required
           />
           <Field
-            label="New password"
+            label={t('auth.changePassword.new')}
             value={newPassword}
             onChange={setNewPassword}
             required
-            hint="At least 8 characters"
+            hint={t('auth.changePassword.hint')}
           />
           <Field
-            label="Confirm new password"
+            label={t('auth.changePassword.confirm')}
             value={confirmPassword}
             onChange={setConfirmPassword}
             required
@@ -200,9 +215,9 @@ export default function ChangePasswordPage() {
               transition: 'all 150ms',
             }}
           >
-            {loading ? 'Updating…' : (
+            {loading ? t('auth.changePassword.updating') : (
               <>
-                Update password <ArrowRight size={14} />
+                {t('auth.changePassword.update')} <ArrowRight size={14} />
               </>
             )}
           </button>

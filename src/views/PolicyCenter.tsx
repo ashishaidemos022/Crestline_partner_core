@@ -7,12 +7,15 @@ import { supabase } from '../lib/supabase'
 import type { Policy, Customer } from '../lib/types'
 import { Badge } from '../components/shared/Badge'
 import { fmtUSD, fmtDate, daysUntil } from '../lib/format'
+import { useT } from '../i18n/I18nProvider'
+import type { TFn } from '../i18n/dictionaries'
 
 type Row = Policy & {
   customer?: Pick<Customer, 'cid' | 'first_name' | 'last_name' | 'mailing_address'> | null
 }
 
 export function PolicyCenter() {
+  const t = useT()
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
   const [type, setType] = useState<string>('ALL')
@@ -60,22 +63,22 @@ export function PolicyCenter() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface-2)', borderRadius: 8, padding: '8px 12px', flex: 1, minWidth: 240 }}>
           <Search size={14} color="var(--text-dim)" />
           <input
-            placeholder="Policy # or customer…"
+            placeholder={t('policies.searchPlaceholder')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             style={{ background: 'transparent', border: 0, outline: 'none', color: 'var(--text)', width: '100%', fontSize: 13 }}
           />
         </div>
-        <Select value={type} onChange={setType} options={[['ALL', 'All LOBs'], ['auto', 'Auto'], ['home', 'Home'], ['umbrella', 'Umbrella']]} />
+        <Select value={type} onChange={setType} options={[['ALL', t('policies.allLobs')], ['auto', t('policies.lob.auto')], ['home', t('policies.lob.home')], ['umbrella', t('policies.lob.umbrella')]]} />
         <Select
           value={status}
           onChange={setStatus}
           options={[
-            ['ALL', 'All statuses'],
-            ['active', 'Active'],
-            ['pending_renewal', 'Pending renewal'],
-            ['cancelled', 'Cancelled'],
-            ['lapsed', 'Lapsed'],
+            ['ALL', t('policies.allStatuses')],
+            ['active', t('policies.status.active')],
+            ['pending_renewal', t('policies.status.pending_renewal')],
+            ['cancelled', t('policies.status.cancelled')],
+            ['lapsed', t('policies.status.lapsed')],
           ]}
         />
         <div style={{ display: 'flex', gap: 8 }}>
@@ -93,20 +96,20 @@ export function PolicyCenter() {
                 cursor: 'pointer',
               }}
             >
-              {d === 0 ? 'Any exp.' : `≤ ${d}d`}
+              {d === 0 ? t('policies.anyExpiry') : t('policies.withinDays', { n: d })}
             </button>
           ))}
         </div>
       </div>
 
       <div className="card" style={{ padding: 14, display: 'flex', gap: 30 }}>
-        <Stat label="In Filter" value={filtered.length} />
-        <Stat label="Total Premium" value={fmtUSD(totalPremium)} />
-        <Stat label="Renewals ≤ 45d" value={rows.filter((r) => daysUntil(r.expiration_date) <= 45 && r.status === 'active').length} />
+        <Stat label={t('policies.stats.inFilter')} value={filtered.length} />
+        <Stat label={t('policies.stats.totalPremium')} value={fmtUSD(totalPremium)} />
+        <Stat label={t('policies.stats.renewals45')} value={rows.filter((r) => daysUntil(r.expiration_date) <= 45 && r.status === 'active').length} />
       </div>
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <Header />
+        <Header t={t} />
         {filtered.map((r) => {
           const days = daysUntil(r.expiration_date)
           const renewalColor = days <= 14 ? 'var(--red)' : days <= 45 ? 'var(--amber)' : 'var(--text-dim)'
@@ -140,7 +143,7 @@ export function PolicyCenter() {
               <div style={{ fontSize: 12 }}>
                 {fmtDate(r.expiration_date)}
                 <span style={{ marginLeft: 6, color: renewalColor, fontSize: 11 }}>
-                  {days}d
+                  {t('policies.daysShort', { n: days })}
                 </span>
               </div>
               <div style={{ fontFamily: 'var(--font-mono)', textAlign: 'right' }}>{fmtUSD(r.premium_amount)}</div>
@@ -149,15 +152,24 @@ export function PolicyCenter() {
           )
         })}
         {!loading && filtered.length === 0 && (
-          <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-dim)' }}>No policies match.</div>
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-dim)' }}>{t('policies.empty')}</div>
         )}
       </div>
     </div>
   )
 }
 
-function Header() {
-  const labels = ['Policy #', 'Customer', 'LOB', 'Status', 'Effective', 'Expires', 'Premium', '']
+function Header({ t }: { t: TFn }) {
+  const labels = [
+    t('policies.columns.policyNumber'),
+    t('policies.columns.customer'),
+    t('policies.columns.lob'),
+    t('policies.columns.status'),
+    t('policies.columns.effective'),
+    t('policies.columns.expires'),
+    t('policies.columns.premium'),
+    '',
+  ]
   return (
     <div
       style={{

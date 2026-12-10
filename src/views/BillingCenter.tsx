@@ -8,6 +8,7 @@ import type { BillingAccount, Customer, Payment } from '../lib/types'
 import { Badge } from '../components/shared/Badge'
 import { KpiCard } from '../components/shared/KpiCard'
 import { fmtUSD, fmtDate, daysBetween } from '../lib/format'
+import { useI18n } from '../i18n/I18nProvider'
 
 type Row = BillingAccount & {
   customer?: Pick<Customer, 'cid' | 'first_name' | 'last_name' | 'mailing_address'> | null
@@ -15,6 +16,7 @@ type Row = BillingAccount & {
 }
 
 export function BillingCenter() {
+  const { t, tMaybe } = useI18n()
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
   const [status, setStatus] = useState('ALL')
@@ -65,16 +67,16 @@ export function BillingCenter() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
-        <KpiCard label="AR Outstanding" value={Math.round(arOutstanding)} prefix="$" color="sky" loading={loading} />
+        <KpiCard label={t('billing.kpi.arOutstanding')} value={Math.round(arOutstanding)} prefix="$" color="sky" loading={loading} />
         <KpiCard
-          label="Past-Due Balance"
+          label={t('billing.kpi.pastDueBalance')}
           value={Math.round(pastDueBalance)}
           prefix="$"
           color="amber"
           pulse={pastDueBalance > 0}
           loading={loading}
         />
-        <KpiCard label="Autopay Coverage" value={autopayCoverage} suffix="%" color="green" loading={loading} />
+        <KpiCard label={t('billing.kpi.autopayCoverage')} value={autopayCoverage} suffix="%" color="green" loading={loading} />
       </div>
 
       <div className="card" style={{ padding: 14, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -92,7 +94,7 @@ export function BillingCenter() {
         >
           <Search size={14} color="var(--text-dim)" />
           <input
-            placeholder="Search customer…"
+            placeholder={t('billing.searchPlaceholder')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             style={{ background: 'transparent', border: 0, outline: 'none', color: 'var(--text)', width: '100%', fontSize: 13 }}
@@ -102,30 +104,30 @@ export function BillingCenter() {
           value={status}
           onChange={setStatus}
           options={[
-            ['ALL', 'All statuses'],
-            ['current', 'Current'],
-            ['past_due', 'Past due'],
-            ['payment_pending', 'Payment pending'],
+            ['ALL', t('billing.allStatuses')],
+            ['current', t('billing.status.current')],
+            ['past_due', t('billing.status.past_due')],
+            ['payment_pending', t('billing.status.payment_pending')],
           ]}
         />
         <Select
           value={cadence}
           onChange={setCadence}
           options={[
-            ['ALL', 'All cadences'],
-            ['monthly', 'Monthly'],
-            ['quarterly', 'Quarterly'],
-            ['semi_annual', 'Semi-annual'],
-            ['annual', 'Annual'],
+            ['ALL', t('billing.allCadences')],
+            ['monthly', t('billing.cadence.monthly')],
+            ['quarterly', t('billing.cadence.quarterly')],
+            ['semi_annual', t('billing.cadence.semi_annual')],
+            ['annual', t('billing.cadence.annual')],
           ]}
         />
         <Select
           value={autopay}
           onChange={setAutopay}
           options={[
-            ['ALL', 'Any autopay'],
-            ['on', 'Autopay on'],
-            ['off', 'Autopay off'],
+            ['ALL', t('billing.anyAutopay')],
+            ['on', t('billing.autopayOn')],
+            ['off', t('billing.autopayOff')],
           ]}
         />
       </div>
@@ -143,13 +145,13 @@ export function BillingCenter() {
             textTransform: 'uppercase',
           }}
         >
-          <div>Customer</div>
-          <div>Balance</div>
-          <div>Status</div>
-          <div>Cadence</div>
-          <div>Due</div>
-          <div>Auto</div>
-          <div>ePay</div>
+          <div>{t('billing.columns.customer')}</div>
+          <div>{t('billing.columns.balance')}</div>
+          <div>{t('billing.columns.status')}</div>
+          <div>{t('billing.columns.cadence')}</div>
+          <div>{t('billing.columns.due')}</div>
+          <div>{t('billing.columns.auto')}</div>
+          <div>{t('billing.columns.epay')}</div>
           <div />
         </div>
         {filtered.map((r) => {
@@ -183,10 +185,10 @@ export function BillingCenter() {
               <div>
                 <Badge variant={r.status} size="xs" />
                 {late > 0 && (
-                  <div style={{ fontSize: 11, color: 'var(--amber)', marginTop: 2 }}>{late}d late</div>
+                  <div style={{ fontSize: 11, color: 'var(--amber)', marginTop: 2 }}>{t('billing.daysLate', { n: late })}</div>
                 )}
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{r.payment_frequency ?? '—'}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{r.payment_frequency ? tMaybe(`billing.cadence.${r.payment_frequency}`, r.payment_frequency) : '—'}</div>
               <div style={{ fontSize: 12 }}>{fmtDate(r.due_date)}</div>
               <div>{r.autopay_enabled ? <Dot tone="green" /> : <Dot tone="muted" />}</div>
               <div>{r.paperless_enabled ? <Dot tone="green" /> : <Dot tone="muted" />}</div>
@@ -197,7 +199,7 @@ export function BillingCenter() {
           )
         })}
         {!loading && filtered.length === 0 && (
-          <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-dim)' }}>No matching accounts.</div>
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-dim)' }}>{t('billing.empty')}</div>
         )}
       </div>
     </div>

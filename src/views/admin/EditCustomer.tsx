@@ -7,6 +7,7 @@ import { Save, ArrowLeft, Pencil } from 'lucide-react'
 import { AdminGate } from './AdminGate'
 import { supabase } from '../../lib/supabase'
 import type { Customer } from '../../lib/types'
+import { useT } from '../../i18n/I18nProvider'
 
 export function EditCustomer() {
   return (
@@ -18,6 +19,7 @@ export function EditCustomer() {
 
 function EditCustomerInner() {
   const router = useRouter()
+  const t = useT()
   const { cid } = useParams<{ cid: string }>()
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [loadingInitial, setLoadingInitial] = useState(true)
@@ -65,7 +67,7 @@ function EditCustomerInner() {
     if (phone !== customer.phone) patch.phone = phone
 
     if (Object.keys(patch).length === 0) {
-      setError('No changes to save')
+      setError(t('admin.customerForm.noChanges'))
       return
     }
 
@@ -78,7 +80,7 @@ function EditCustomerInner() {
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(body.error ?? 'Could not save changes')
+        setError(body.error ?? t('admin.customerForm.saveFailed'))
         setSaving(false)
         return
       }
@@ -87,20 +89,20 @@ function EditCustomerInner() {
       setSaving(false)
       setTimeout(() => setSavedFlash(false), 2400)
     } catch {
-      setError('Network error — please try again')
+      setError(t('common.errors.network'))
       setSaving(false)
     }
   }
 
   if (loadingInitial) {
-    return <div style={{ padding: 40, color: 'var(--text-dim)' }}>Loading customer…</div>
+    return <div style={{ padding: 40, color: 'var(--text-dim)' }}>{t('admin.customerForm.loading')}</div>
   }
   if (!customer) {
     return (
       <div className="card" style={{ padding: 22, maxWidth: 520 }}>
-        <div style={{ fontFamily: 'var(--font-heading)', fontSize: 18 }}>Customer not found</div>
+        <div style={{ fontFamily: 'var(--font-heading)', fontSize: 18 }}>{t('admin.customerForm.notFound')}</div>
         <div style={{ marginTop: 4, fontSize: 13, color: 'var(--text-dim)' }}>
-          The customer may have been removed.
+          {t('admin.customerForm.notFoundBody')}
         </div>
         <button
           onClick={() => router.push('/customers')}
@@ -114,7 +116,7 @@ function EditCustomerInner() {
             fontSize: 13,
           }}
         >
-          Back to customers
+          {t('admin.customerForm.backToCustomers')}
         </button>
       </div>
     )
@@ -139,7 +141,7 @@ function EditCustomerInner() {
           textDecoration: 'none',
         }}
       >
-        <ArrowLeft size={12} /> Back to customer
+        <ArrowLeft size={12} /> {t('admin.customerForm.backToCustomer')}
       </Link>
 
       <div className="card" style={{ padding: 28 }}>
@@ -159,25 +161,24 @@ function EditCustomerInner() {
           </div>
           <div>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: 24, lineHeight: 1.05 }}>
-              Edit customer
+              {t('admin.customerForm.editTitle')}
             </div>
             <div style={{ fontSize: 11, color: 'var(--accent-deep)', letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 700, marginTop: 4 }}>
-              Admin · {customer.cid.slice(0, 8)}
+              {t('admin.customerForm.adminCid', { cid: customer.cid.slice(0, 8) })}
             </div>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Field label="First name" value={firstName} onChange={setFirstName} required />
-            <Field label="Last name" value={lastName} onChange={setLastName} required />
+            <Field label={t('admin.customerForm.firstName')} value={firstName} onChange={setFirstName} required />
+            <Field label={t('admin.customerForm.lastName')} value={lastName} onChange={setLastName} required />
           </div>
-          <Field label="Email" type="email" value={email} onChange={setEmail} required />
-          <Field label="Phone (E.164)" value={phone} onChange={setPhone} required />
+          <Field label={t('admin.customerForm.email')} type="email" value={email} onChange={setEmail} required />
+          <Field label={t('admin.customerForm.phone')} value={phone} onChange={setPhone} required />
 
           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            Name changes also sync to the primary named insured driver row on this customer&apos;s policies.
-            Email changes also update the billing email when it matched the old address.
+            {t('admin.customerForm.syncNote')}
           </div>
 
           {error && (
@@ -205,7 +206,7 @@ function EditCustomerInner() {
                 fontSize: 12,
               }}
             >
-              Changes saved.
+              {t('admin.customerForm.changesSaved')}
             </div>
           )}
 
@@ -230,7 +231,7 @@ function EditCustomerInner() {
               gap: 8,
             }}
           >
-            <Save size={14} /> {saving ? 'Saving…' : 'Save changes'}
+            <Save size={14} /> {saving ? t('common.actions.saving') : t('common.actions.saveChanges')}
           </button>
         </form>
       </div>
