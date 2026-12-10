@@ -44,10 +44,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 })
     }
 
-    void supabaseAdmin
+    // supabase-js queries only run when awaited; a bare `void` never sent this.
+    const { error: loginAtErr } = await supabaseAdmin
       .from('agents')
       .update({ last_login_at: new Date().toISOString() })
       .eq('id', data.id)
+    if (loginAtErr) console.error('login: could not record last_login_at', loginAtErr.message)
 
     if (!data.tenant_id) {
       console.error('login: agent has no tenant_id (multi-tenant migration not applied?)', data.id)
