@@ -65,8 +65,17 @@ async function call(token: string, path: string, init: RequestInit = {}) {
   return { status: res.status, body }
 }
 
-const ids = async (table: string, col: string, tenantId: string) =>
-  new Set(((await db.from(table).select(col).eq('tenant_id', tenantId)).data ?? []).map((r) => (r as unknown as Record<string, string>)[col]))
+// All ids of a table in one tenant. Pages through, because Supabase returns
+// at most 1000 rows per request.
+async function ids(table: string, col: string, tenantId: string) {
+  const out = new Set<string>()
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from(table).select(col).eq('tenant_id', tenantId).range(from, from + 999)
+    if (error) throw new Error(`${table}: ${error.message}`)
+    for (const r of (data ?? []) as unknown as Record<string, string>[]) out.add(r[col])
+    if (!data || data.length < 1000) return out
+  }
+}
 
 async function checkPair(a: Tenant, b: Tenant) {
   console.log(`\n${a.name} → must not see ${b.name}`)
@@ -88,7 +97,10 @@ async function checkPair(a: Tenant, b: Tenant) {
       fail(`${path} → ${r.status}`)
       continue
     }
-    const leaked = (r.body as Record<string, string>[]).filter((row) => !own.has(row[key]))
+    // A row leaks if it isn't one of tenant A's ids, or carries another tenant_id.
+    const leaked = (r.body as Record<string, string>[]).filter(
+      (row) => !own.has(row[key]) || (row.tenant_id !== undefined && row.tenant_id !== a.id),
+    )
     if (leaked.length) fail(`${path} returned ${leaked.length} row(s) from another tenant`)
     else console.log(`  ✓  ${path} (${r.body.length} rows, all ${a.name})`)
   }
