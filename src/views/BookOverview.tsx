@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { FileText, ShieldAlert, AlertTriangle, Wallet, ArrowRight } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { getJSON } from '../lib/api-client'
 import type {
   Policy,
   Claim,
@@ -35,25 +35,17 @@ export function BookOverview() {
   useEffect(() => {
     let ignore = false
     setLoading(true)
-    Promise.all([
-      supabase.from('policies').select('*'),
-      supabase
-        .from('claims')
-        .select('*, customer:customers(cid, first_name, last_name)')
-        .order('loss_date', { ascending: false }),
-      supabase
-        .from('billing_accounts')
-        .select('*, customer:customers(cid, first_name, last_name, mailing_address)')
-        .order('due_date'),
-      supabase.from('customers').select('*'),
-    ]).then(([p, c, b, cu]) => {
-      if (ignore) return
-      setPolicies((p.data as Policy[]) ?? [])
-      setClaims((c.data as typeof claims) ?? [])
-      setBilling((b.data as typeof billing) ?? [])
-      setCustomers((cu.data as Customer[]) ?? [])
-      setLoading(false)
-    })
+    type Overview = { policies: Policy[]; claims: typeof claims; billing: typeof billing; customers: Customer[] }
+    getJSON<Overview>('/api/data/overview')
+      .catch((): Overview => ({ policies: [], claims: [], billing: [], customers: [] }))
+      .then((d) => {
+        if (ignore) return
+        setPolicies(d.policies)
+        setClaims(d.claims)
+        setBilling(d.billing)
+        setCustomers(d.customers)
+        setLoading(false)
+      })
     return () => {
       ignore = true
     }

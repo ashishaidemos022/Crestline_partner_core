@@ -4,11 +4,13 @@
   "version": "0.0.0",
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/check-no-browser-db.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
     "admin:set-password": "tsx scripts/admin-set-password.ts",
-    "admin:create-agent": "tsx scripts/admin-create-agent.ts"
+    "admin:create-agent": "tsx scripts/admin-create-agent.ts",
+    "check:no-browser-db": "node scripts/check-no-browser-db.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.104.0",

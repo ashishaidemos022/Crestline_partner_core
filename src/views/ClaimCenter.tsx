@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, CalendarDays, MapPin, X } from 'lucide-react'
 import { motion } from 'framer-motion'
-import { supabase } from '../lib/supabase'
+import { getJSON } from '../lib/api-client'
 import type { Claim, Customer, Policy, Vehicle } from '../lib/types'
 import { Badge } from '../components/shared/Badge'
 import { Avatar } from '../components/shared/Avatar'
@@ -37,18 +37,11 @@ export function ClaimCenter() {
   useEffect(() => {
     let ignore = false
     setLoading(true)
-    supabase
-      .from('claims')
-      .select(`
-        *,
-        customer:customers(cid, first_name, last_name),
-        policy:policies(id, policy_number, type),
-        vehicle:vehicles(id, year, make, model, trim, vin)
-      `)
-      .order('loss_date', { ascending: false })
-      .then(({ data }) => {
+    getJSON<ClaimRow[]>('/api/data/claims')
+      .catch(() => [] as ClaimRow[])
+      .then((data) => {
         if (ignore) return
-        setClaims((data as ClaimRow[]) ?? [])
+        setClaims(data)
         setLoading(false)
       })
     return () => {

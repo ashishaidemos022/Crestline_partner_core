@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Search, ArrowRight, Phone, Mail, AlertTriangle, UserPlus, ChevronLeft, ChevronRight } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { getJSON } from '../lib/api-client'
 import type { Customer, Policy, Claim, BillingAccount } from '../lib/types'
 import { Badge } from '../components/shared/Badge'
 import { Avatar } from '../components/shared/Avatar'
@@ -34,17 +34,11 @@ export function CustomerList() {
   useEffect(() => {
     let ignore = false
     setLoading(true)
-    supabase
-      .from('customers')
-      .select(`
-        cid, first_name, last_name, email, phone, source, mailing_address, created_at, updated_at,
-        policies(id, type, status),
-        claims(id, status),
-        billing_accounts(id, status, balance)
-      `)
-      .then(({ data }) => {
+    getJSON<Row[]>('/api/data/customers')
+      .catch(() => [] as Row[])
+      .then((data) => {
         if (ignore) return
-        setRows((data as Row[]) ?? [])
+        setRows(data)
         setLoading(false)
       })
     return () => {

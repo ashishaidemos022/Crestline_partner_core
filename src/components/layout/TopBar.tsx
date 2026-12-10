@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { LogOut, KeyRound } from 'lucide-react'
-import { supabase } from '../../lib/supabase'
+import { getJSON } from '../../lib/api-client'
 import type { Customer } from '../../lib/types'
 import type { SessionAgent } from '../../lib/agent-types'
 import { useT } from '../../i18n/I18nProvider'
@@ -61,12 +61,9 @@ export function TopBar() {
       setActiveCustomer(null)
       return
     }
-    supabase
-      .from('customers')
-      .select('*')
-      .eq('cid', id)
-      .maybeSingle()
-      .then(({ data }) => {
+    getJSON<Customer>(`/api/data/customers/${encodeURIComponent(id)}/summary`)
+      .catch(() => null)
+      .then((data) => {
         if (!ignore) setActiveCustomer((data as Customer) ?? null)
       })
     return () => {

@@ -28,7 +28,7 @@ and you have a working CSR demo to show joint customers.
 
 - **Next.js 15** App Router + React 19 + TypeScript
 - Tailwind v4 via `@tailwindcss/postcss`; design tokens in `src/app/globals.css`
-- `@supabase/supabase-js` (anon client browser-side, service-role client server-only)
+- `@supabase/supabase-js`, **server-side only**: the browser calls this app's `/api` routes, never Supabase (enforced at build time by `scripts/check-no-browser-db.mjs`)
 - Custom auth: `jose` (JWT) + `bcryptjs`, middleware-protected on every route
 - `framer-motion`, `recharts`, `lucide-react`, `date-fns`
 
@@ -48,17 +48,19 @@ agents.
 
 ### 2. Configure env vars
 
-Copy `.env.example` to `.env.local` and fill in the four values:
+Copy `.env.example` to `.env.local` and fill in the three values:
 
 ```
-NEXT_PUBLIC_SUPABASE_URL          # https://<project>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY     # JWT, public, anon role
+SUPABASE_URL                      # https://<project>.supabase.co
 SUPABASE_SERVICE_ROLE_KEY         # JWT, server-only, bypasses RLS
 JWT_SECRET                        # 32-byte base64: openssl rand -base64 32
 ```
 
 `SUPABASE_SERVICE_ROLE_KEY` must **never** be exposed to the browser — do
-not put it behind a `NEXT_PUBLIC_*` prefix.
+not put it behind a `NEXT_PUBLIC_*` prefix. No Supabase value is needed in
+the browser at all. (Older deployments used `NEXT_PUBLIC_SUPABASE_URL`, which
+is still read as a fallback, and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, which is no
+longer used.)
 
 Use the **same** `JWT_SECRET` locally and in your deploy environment so
 sessions issued in one place stay valid in the other.
@@ -165,8 +167,10 @@ src/
 │  ├─ auth.ts                 # JWT sign/verify, session cookie helpers
 │  ├─ auth-server.ts          # bcrypt hashPassword / verifyPassword
 │  ├─ admin-guard.ts          # requireAdmin() for API routes
-│  ├─ supabase.ts             # browser anon client
-│  ├─ supabase-server.ts      # server-only service-role client
+│  ├─ supabase-server.ts      # server-only service-role client (the only Supabase client)
+│  ├─ session.ts              # requireSession() for API routes
+│  ├─ data/queries.ts         # every customer-data read, used by /api/data/*
+│  ├─ api-client.ts           # browser helper: getJSON('/api/data/...')
 │  ├─ synthetic-customer.ts   # generator for admin customer-create
 │  └─ types.ts, format.ts, …
 └─ middleware.ts              # Cookie check + redirect to /login on every route

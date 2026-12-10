@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { FilePlus, User, Home, Shield, Check } from 'lucide-react'
 import { motion } from 'framer-motion'
-import { supabase } from '../lib/supabase'
+import { getJSON } from '../lib/api-client'
 import type { Quote } from '../lib/types'
 import { EmptyState } from '../components/shared/EmptyState'
 import { SectionHeader } from '../components/shared/SectionHeader'
@@ -27,13 +27,11 @@ export function Quotes() {
   useEffect(() => {
     let ignore = false
     setLoading(true)
-    supabase
-      .from('quotes')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .then(({ data }) => {
+    getJSON<Quote[]>('/api/data/quotes')
+      .catch(() => [] as Quote[])
+      .then((data) => {
         if (ignore) return
-        setQuotes((data as Quote[]) ?? [])
+        setQuotes(data)
         setLoading(false)
       })
     return () => {

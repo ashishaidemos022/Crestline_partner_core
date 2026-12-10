@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { Save, ArrowLeft, Pencil } from 'lucide-react'
 import { AdminGate } from './AdminGate'
-import { supabase } from '../../lib/supabase'
+import { getJSON } from '../../lib/api-client'
 import type { Customer } from '../../lib/types'
 import { useT } from '../../i18n/I18nProvider'
 
@@ -33,12 +33,9 @@ function EditCustomerInner() {
 
   useEffect(() => {
     let cancelled = false
-    supabase
-      .from('customers')
-      .select('cid, first_name, last_name, email, phone, source, mailing_address, created_at, updated_at')
-      .eq('cid', cid)
-      .maybeSingle()
-      .then(({ data }) => {
+    getJSON<Customer>(`/api/data/customers/${encodeURIComponent(cid)}/summary`)
+      .catch(() => null)
+      .then((data) => {
         if (cancelled) return
         const c = data as Customer | null
         setCustomer(c)

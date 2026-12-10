@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Search, MessageSquare, Phone } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { getJSON } from '../lib/api-client'
 import type { AuthEvent, Customer } from '../lib/types'
 import { KpiCard } from '../components/shared/KpiCard'
 import { fmtRel, daysBetween } from '../lib/format'
@@ -22,14 +22,11 @@ export function AuthActivity() {
   useEffect(() => {
     let ignore = false
     setLoading(true)
-    supabase
-      .from('auth_events')
-      .select('*, customer:customers(cid, first_name, last_name)')
-      .order('created_at', { ascending: false })
-      .limit(500)
-      .then(({ data }) => {
+    getJSON<Row[]>('/api/data/activity')
+      .catch(() => [] as Row[])
+      .then((data) => {
         if (ignore) return
-        setRows((data as Row[]) ?? [])
+        setRows(data)
         setLoading(false)
       })
     return () => {

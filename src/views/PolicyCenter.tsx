@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Search, ArrowRight } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { getJSON } from '../lib/api-client'
 import type { Policy, Customer } from '../lib/types'
 import { Badge } from '../components/shared/Badge'
 import { fmtUSD, fmtDate, daysUntil } from '../lib/format'
@@ -26,13 +26,11 @@ export function PolicyCenter() {
   useEffect(() => {
     let ignore = false
     setLoading(true)
-    supabase
-      .from('policies')
-      .select('*, customer:customers(cid, first_name, last_name, mailing_address)')
-      .order('expiration_date')
-      .then(({ data }) => {
+    getJSON<Row[]>('/api/data/policies')
+      .catch(() => [] as Row[])
+      .then((data) => {
         if (ignore) return
-        setRows((data as Row[]) ?? [])
+        setRows(data)
         setLoading(false)
       })
     return () => {

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Search, ArrowRight } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { getJSON } from '../lib/api-client'
 import type { BillingAccount, Customer, Payment } from '../lib/types'
 import { Badge } from '../components/shared/Badge'
 import { KpiCard } from '../components/shared/KpiCard'
@@ -27,13 +27,11 @@ export function BillingCenter() {
   useEffect(() => {
     let ignore = false
     setLoading(true)
-    supabase
-      .from('billing_accounts')
-      .select('*, customer:customers(cid, first_name, last_name, mailing_address), payments(*)')
-      .order('due_date')
-      .then(({ data }) => {
+    getJSON<Row[]>('/api/data/billing')
+      .catch(() => [] as Row[])
+      .then((data) => {
         if (ignore) return
-        setRows((data as Row[]) ?? [])
+        setRows(data)
         setLoading(false)
       })
     return () => {
