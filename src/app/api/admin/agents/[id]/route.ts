@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireAdmin } from '@/lib/admin-guard'
+import { requireAdmin, loadAgentInTenant } from '@/lib/admin-guard'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { isLocale } from '@/i18n/config'
 
@@ -8,6 +8,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (!auth.ok) return auth.response
 
   const { id } = await params
+  const found = await loadAgentInTenant(auth.agent, id)
+  if (!found.ok) return found.response
 
   let body: { full_name?: string; role?: string; is_active?: boolean; preferred_language?: string }
   try {
@@ -49,7 +51,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     .from('agents')
     .update(patch)
     .eq('id', id)
-    .select('id, email, full_name, role, is_active, must_change_password, preferred_language, last_login_at, created_at')
+    .eq('tenant_id', auth.agent.tenant_id)
+    .select('id, email, full_name, role, is_active, must_change_password, preferred_language, is_platform_admin, last_login_at, created_at')
     .single()
 
   if (error || !updated) {
@@ -68,11 +71,14 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (id === auth.agent.id) {
     return NextResponse.json({ error: 'You cannot delete yourself' }, { status: 400 })
   }
+  const found = await loadAgentInTenant(auth.agent, id)
+  if (!found.ok) return found.response
 
   const { error } = await supabaseAdmin
     .from('agents')
     .delete()
     .eq('id', id)
+    .eq('tenant_id', auth.agent.tenant_id)
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })

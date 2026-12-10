@@ -7,5 +7,5 @@ export const dynamic = 'force-dynamic'
 export async function GET(_req: Request, { params }: { params: Promise<{ cid: string }> }) {
   const { cid } = await params
   if (!isUuid(cid)) return NextResponse.json({ error: 'Invalid customer id' }, { status: 400 })
-  return readRoute(() => getCustomer(cid))
+  return readRoute((agent) => getCustomer(agent.tenant_id, cid))
 }

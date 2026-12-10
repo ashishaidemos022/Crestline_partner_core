@@ -147,6 +147,28 @@ npm run admin:set-password <email> <new-password>
     payments, payment methods); `auth_events.customer_id` is `SET NULL`
     so audit history survives.
 
+## Tenants (partners)
+
+One database holds several tenants (partners). Every agent belongs to one
+tenant and sees only that tenant's customers, policies, claims, billing,
+quotes, activity and agents. Isolation is enforced on the server: the session
+carries `tenant_id` and every query in `src/lib/data/queries.ts` and every
+admin route filters by it; anything addressed by id in another tenant is a 404.
+
+* **Platform admins** (`agents.is_platform_admin`) get a partner switcher in
+  the top bar. Partner admins manage only their own tenant and can't change a
+  platform admin.
+* **Add a partner** (requires migration `20261211000000_multi_tenant.sql`):
+
+  ```bash
+  npm run tenant:create acme "Acme" admin@acme.example "Acme Admin" 'TempPass123!'
+  npm run tenant:seed-demo acme 40     # fictional customers, @example.com, 555-01xx phones
+  ```
+* **Check isolation** against a running dev server:
+  `npm run check:tenant-isolation [http://localhost:3000]`.
+* Moving a customer between tenants: update `customers.tenant_id` inside a
+  transaction after `set constraints all deferred;` — related rows follow.
+
 ## Project layout
 
 ```

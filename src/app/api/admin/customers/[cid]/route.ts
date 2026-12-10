@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireAdmin } from '@/lib/admin-guard'
+import { requireAdmin, customerInTenant } from '@/lib/admin-guard'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { checkEmailAvailable, validatePatchInput } from '@/lib/synthetic-customer'
 
@@ -15,6 +15,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ci
   if (!auth.ok) return auth.response
 
   const { cid } = await params
+  if (!(await customerInTenant(auth.agent, cid))) {
+    return NextResponse.json({ error: 'Customer not found' }, { status: 404 })
+  }
 
   let raw: Patch
   try {
@@ -37,7 +40,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ci
   if (validationError) return NextResponse.json({ error: validationError }, { status: 400 })
 
   if (patch.email) {
-    const emailError = await checkEmailAvailable(patch.email, cid)
+    const emailError = await checkEmailAvailable(
+      { db: supabaseAdmin, tenantId: auth.agent.tenant_id },
+      patch.email,
+      cid,
+    )
     if (emailError) return NextResponse.json({ error: emailError }, { status: 409 })
   }
 
@@ -48,6 +55,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ci
       .from('customers')
       .select('email')
       .eq('cid', cid)
+      .eq('tenant_id', auth.agent.tenant_id)
       .maybeSingle()
     previousEmail = (current?.email as string | undefined) ?? null
   }
@@ -56,6 +64,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ci
     .from('customers')
     .update(patch)
     .eq('cid', cid)
+    .eq('tenant_id', auth.agent.tenant_id)
     .select('cid, first_name, last_name, email, phone')
     .single()
 
@@ -102,6 +111,9 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (!auth.ok) return auth.response
 
   const { cid } = await params
+  if (!(await customerInTenant(auth.agent, cid))) {
+    return NextResponse.json({ error: 'Customer not found' }, { status: 404 })
+  }
 
   const [policyIdsRes, billingIdsRes] = await Promise.all([
     supabaseAdmin.from('policies').select('id').eq('customer_id', cid),
@@ -123,7 +135,11 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     supabaseAdmin.from('payment_methods').select('id', { count: 'exact', head: true }).eq('customer_id', cid),
     supabaseAdmin.from('claims').select('id', { count: 'exact', head: true }).eq('customer_id', cid),
   ])
-  const { error } = await supabaseAdmin.from('customers').delete().eq('cid', cid)
+  const { error } = await supabaseAdmin
+    .from('customers')
+    .delete()
+    .eq('cid', cid)
+    .eq('tenant_id', auth.agent.tenant_id)
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }

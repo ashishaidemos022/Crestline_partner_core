@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireAdmin } from '@/lib/admin-guard'
+import { requireAdmin, loadAgentInTenant } from '@/lib/admin-guard'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { hashPassword } from '@/lib/auth-server'
 
@@ -8,6 +8,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!auth.ok) return auth.response
 
   const { id } = await params
+  const found = await loadAgentInTenant(auth.agent, id)
+  if (!found.ok) return found.response
 
   let body: { password?: string }
   try {
@@ -27,6 +29,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     .from('agents')
     .update({ password_hash, must_change_password: true })
     .eq('id', id)
+    .eq('tenant_id', auth.agent.tenant_id)
     .select('id, email, full_name')
     .single()
 

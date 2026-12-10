@@ -10,7 +10,10 @@
     "lint": "next lint",
     "admin:set-password": "tsx scripts/admin-set-password.ts",
     "admin:create-agent": "tsx scripts/admin-create-agent.ts",
-    "check:no-browser-db": "node scripts/check-no-browser-db.mjs"
+    "check:no-browser-db": "node scripts/check-no-browser-db.mjs",
+    "tenant:create": "tsx scripts/tenant-create.ts",
+    "tenant:seed-demo": "tsx scripts/tenant-seed-demo.ts",
+    "check:tenant-isolation": "tsx scripts/check-tenant-isolation.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.104.0",

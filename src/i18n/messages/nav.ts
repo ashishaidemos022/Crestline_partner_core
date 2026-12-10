@@ -20,6 +20,8 @@ export const en = {
   editAgent: 'Edit agent',
   newCustomer: 'New customer',
   editCustomer: 'Edit customer',
+  tenant: 'Partner',
+  switchTenant: 'Switch partner',
 }
 
 export const es: Messages<typeof en> = {
@@ -42,4 +44,6 @@ export const es: Messages<typeof en> = {
   editAgent: 'Editar agente',
   newCustomer: 'Nuevo cliente',
   editCustomer: 'Editar cliente',
+  tenant: 'Socio',
+  switchTenant: 'Cambiar de socio',
 }

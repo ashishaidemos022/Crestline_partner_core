@@ -1,4 +1,13 @@
-import { supabaseAdmin } from './supabase-server'
+// Generates a customer with an auto policy, vehicle, driver, billing account,
+// payment method and first payment. Takes the database client as an argument
+// (the API routes pass the server client; CLI scripts pass their own) and the
+// tenant every row is created in. No server-only imports, so scripts can use it.
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+export type GeneratorContext = {
+  db: SupabaseClient
+  tenantId: string
+}
 
 export type CreateCustomerInput = {
   first_name: string
@@ -122,8 +131,8 @@ function validate(input: CreateCustomerInput): string | null {
   return null
 }
 
-async function nextPaymentConfirmation(): Promise<string> {
-  const { data } = await supabaseAdmin
+async function nextPaymentConfirmation(db: SupabaseClient): Promise<string> {
+  const { data } = await db
     .from('payments')
     .select('confirmation_number')
     .like('confirmation_number', 'PAY-20260415-%')
@@ -134,10 +143,10 @@ async function nextPaymentConfirmation(): Promise<string> {
   return `PAY-20260415-${String(n).padStart(3, '0')}`
 }
 
-async function freshPolicyNumber(): Promise<string> {
+async function freshPolicyNumber(db: SupabaseClient): Promise<string> {
   for (let i = 0; i < 6; i++) {
     const candidate = `AUTO-2026-${randInt(1000, 9999)}`
-    const { data } = await supabaseAdmin
+    const { data } = await db
       .from('policies')
       .select('id')
       .eq('policy_number', candidate)
@@ -147,19 +156,28 @@ async function freshPolicyNumber(): Promise<string> {
   throw new Error('Could not allocate a unique policy number after 6 tries')
 }
 
-async function emailAlreadyUsed(email: string, excludeCid?: string): Promise<boolean> {
-  let q = supabaseAdmin.from('customers').select('cid').ilike('email', email).limit(1)
+async function emailAlreadyUsed(ctx: GeneratorContext, email: string, excludeCid?: string): Promise<boolean> {
+  // Email is unique per tenant (application-level; there is no DB index).
+  let q = ctx.db.from('customers').select('cid').eq('tenant_id', ctx.tenantId).ilike('email', email).limit(1)
   if (excludeCid) q = q.neq('cid', excludeCid)
   const { data } = await q
   return Boolean(data && data.length > 0)
 }
 
-export async function checkEmailAvailable(email: string, excludeCid?: string): Promise<string | null> {
-  if (await emailAlreadyUsed(email, excludeCid)) return 'Email already in use by another customer'
+export async function checkEmailAvailable(
+  ctx: GeneratorContext,
+  email: string,
+  excludeCid?: string,
+): Promise<string | null> {
+  if (await emailAlreadyUsed(ctx, email, excludeCid)) return 'Email already in use by another customer'
   return null
 }
 
-export async function createSyntheticCustomer(input: CreateCustomerInput): Promise<
+export async function createSyntheticCustomer(
+  ctx: GeneratorContext,
+  input: CreateCustomerInput,
+  opts: { source?: string } = {},
+): Promise<
   { ok: true; summary: CreatedCustomerSummary } | { ok: false; error: string; status: number }
 > {
   const validationError = validate(input)
@@ -170,14 +188,15 @@ export async function createSyntheticCustomer(input: CreateCustomerInput): Promi
   const email = input.email.trim()
   const phone = input.phone.trim()
 
-  const emailError = await checkEmailAvailable(email)
+  const { db, tenantId } = ctx
+  const emailError = await checkEmailAvailable(ctx, email)
   if (emailError) return { ok: false, error: emailError, status: 409 }
 
   const cityRow = pick(CITIES)
   const street = `${randomStreetNumber()} ${pick(cityRow.streetPool)}`
   const address = { street, city: cityRow.city, state: 'TX', zip: cityRow.zip, country: 'US' }
 
-  const { data: customerRow, error: customerErr } = await supabaseAdmin
+  const { data: customerRow, error: customerErr } = await db
     .from('customers')
     .insert({
       first_name,
@@ -186,7 +205,8 @@ export async function createSyntheticCustomer(input: CreateCustomerInput): Promi
       phone,
       mailing_address: address,
       demo_otp: '123456',
-      source: 'synthetic',
+      source: opts.source ?? 'synthetic',
+      tenant_id: tenantId,
     })
     .select('cid')
     .single()
@@ -200,12 +220,13 @@ export async function createSyntheticCustomer(input: CreateCustomerInput): Promi
   const cid = customerRow.cid as string
 
   try {
-    const policy_number = await freshPolicyNumber()
+    const policy_number = await freshPolicyNumber(db)
     const premium_amount = randomPremium()
 
-    const { data: policyRow, error: policyErr } = await supabaseAdmin
+    const { data: policyRow, error: policyErr } = await db
       .from('policies')
       .insert({
+        tenant_id: tenantId,
         customer_id: cid,
         policy_number,
         type: 'auto',
@@ -225,9 +246,10 @@ export async function createSyntheticCustomer(input: CreateCustomerInput): Promi
     const year = randomVehicleYear()
     const vin = randomVIN()
 
-    const { data: vehicleRow, error: vehicleErr } = await supabaseAdmin
+    const { data: vehicleRow, error: vehicleErr } = await db
       .from('vehicles')
       .insert({
+        tenant_id: tenantId,
         policy_id: policyRow.id,
         vin,
         year,
@@ -246,9 +268,10 @@ export async function createSyntheticCustomer(input: CreateCustomerInput): Promi
     const dob = randomDOB()
     const license_number = randomLicense()
 
-    const { data: driverRow, error: driverErr } = await supabaseAdmin
+    const { data: driverRow, error: driverErr } = await db
       .from('drivers')
       .insert({
+        tenant_id: tenantId,
         policy_id: policyRow.id,
         first_name,
         last_name,
@@ -264,9 +287,10 @@ export async function createSyntheticCustomer(input: CreateCustomerInput): Promi
     if (driverErr || !driverRow) throw new Error(driverErr?.message ?? 'Driver insert failed')
 
     const billing = randomBilling(premium_amount)
-    const { data: billingRow, error: billingErr } = await supabaseAdmin
+    const { data: billingRow, error: billingErr } = await db
       .from('billing_accounts')
       .insert({
+        tenant_id: tenantId,
         customer_id: cid,
         balance: billing.balance,
         due_date: '2026-05-15',
@@ -281,9 +305,10 @@ export async function createSyntheticCustomer(input: CreateCustomerInput): Promi
     if (billingErr || !billingRow) throw new Error(billingErr?.message ?? 'Billing insert failed')
 
     const pm = randomPaymentMethod()
-    const { data: pmRow, error: pmErr } = await supabaseAdmin
+    const { data: pmRow, error: pmErr } = await db
       .from('payment_methods')
       .insert({
+        tenant_id: tenantId,
         customer_id: cid,
         type: pm.type,
         last_four: pm.last_four,
@@ -294,12 +319,13 @@ export async function createSyntheticCustomer(input: CreateCustomerInput): Promi
       .single()
     if (pmErr || !pmRow) throw new Error(pmErr?.message ?? 'Payment method insert failed')
 
-    const confirmation_number = await nextPaymentConfirmation()
+    const confirmation_number = await nextPaymentConfirmation(db)
     const paymentStatus = billing.status === 'past_due' ? 'failed' : 'completed'
 
-    const { data: paymentRow, error: paymentErr } = await supabaseAdmin
+    const { data: paymentRow, error: paymentErr } = await db
       .from('payments')
       .insert({
+        tenant_id: tenantId,
         billing_account_id: billingRow.id,
         payment_method_id: pmRow.id,
         amount: billing.balance,
@@ -325,7 +351,7 @@ export async function createSyntheticCustomer(input: CreateCustomerInput): Promi
     }
   } catch (e) {
     // Roll back by deleting the customer; CASCADE cleans up everything that was inserted.
-    await supabaseAdmin.from('customers').delete().eq('cid', cid)
+    await db.from('customers').delete().eq('cid', cid)
     const msg = e instanceof Error ? e.message : 'Synthetic insert failed'
     return { ok: false, error: msg, status: 500 }
   }

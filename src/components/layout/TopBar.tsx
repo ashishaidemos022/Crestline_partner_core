@@ -10,6 +10,7 @@ import type { SessionAgent } from '../../lib/agent-types'
 import { useT } from '../../i18n/I18nProvider'
 import type { TKey } from '../../i18n/dictionaries'
 import { PROFILE_UPDATED_EVENT } from '../../views/Profile'
+import { TenantSwitcher } from './TenantSwitcher'
 
 const TITLES: Record<string, TKey> = {
   '/': 'nav.bookOverview',
@@ -157,6 +158,7 @@ export function TopBar() {
             {t('nav.coreSync')}
           </span>
         </div>
+        {agent && <TenantSwitcher agent={agent} />}
         {agent && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Link

@@ -10,7 +10,8 @@ export async function GET() {
 
   const { data, error } = await supabaseAdmin
     .from('agents')
-    .select('id, email, full_name, role, is_active, must_change_password, preferred_language, last_login_at, created_at')
+    .select('id, email, full_name, role, is_active, must_change_password, preferred_language, is_platform_admin, last_login_at, created_at')
+    .eq('tenant_id', auth.agent.tenant_id)
     .order('created_at', { ascending: true })
 
   if (error) {
@@ -66,7 +67,17 @@ export async function POST(req: NextRequest) {
 
   const { data: created, error } = await supabaseAdmin
     .from('agents')
-    .insert({ email, full_name, role, password_hash, must_change_password: true, preferred_language })
+    .insert({
+      email,
+      full_name,
+      role,
+      password_hash,
+      must_change_password: true,
+      preferred_language,
+      // New agents join the admin's current tenant; platform admin is never granted here.
+      tenant_id: auth.agent.tenant_id,
+      is_platform_admin: false,
+    })
     .select('id, email, full_name, role, is_active, must_change_password, preferred_language, created_at')
     .single()
 

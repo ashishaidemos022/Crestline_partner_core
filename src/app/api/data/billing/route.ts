@@ -4,5 +4,5 @@ import { readRoute } from '@/lib/data/route-helpers'
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
-  return readRoute(() => listBillingAccounts())
+  return readRoute((agent) => listBillingAccounts(agent.tenant_id))
 }

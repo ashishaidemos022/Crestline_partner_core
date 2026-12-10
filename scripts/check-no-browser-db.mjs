@@ -5,7 +5,8 @@
 //     server-only Supabase client, or
 //   - references a NEXT_PUBLIC_SUPABASE_* env var (those get inlined into
 //     browser bundles), or
-//   - imports @supabase/* anywhere other than src/lib/supabase-server.ts.
+//   - imports @supabase/* (other than `import type`) anywhere other than
+//     src/lib/supabase-server.ts.
 // Runs automatically before `next build` (npm "prebuild"), so a violation
 // also fails the Vercel deploy.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -28,7 +29,9 @@ for (const file of walk(SRC)) {
   const rel = relative(ROOT, file)
   const src = readFileSync(file, 'utf8')
   const isClient = /^\s*['"]use client['"]/m.test(src.slice(0, 200))
-  const importsSupabase = /from\s+['"]@supabase\//.test(src) || /require\(['"]@supabase\//.test(src)
+  // `import type` is erased at compile time, so it can't reach the browser.
+  const code = src.replace(/^\s*import\s+type\b[^\n]*$/gm, '')
+  const importsSupabase = /from\s+['"]@supabase\//.test(code) || /require\(['"]@supabase\//.test(code)
   const importsServerClient = /from\s+['"][^'"]*supabase-server['"]/.test(src)
 
   if (/NEXT_PUBLIC_SUPABASE_/.test(src.replace(/\/\/.*$/gm, ''))) {

@@ -8,6 +8,8 @@ export const en = {
       'This area is restricted to administrators. Ask an admin to elevate your account or sign in with one that has the role.',
   },
   agents: {
+    platformAdmin: 'Platform',
+    platformAdminHint: 'Platform admin: can see and switch between all partners',
     title: 'Agent Management',
     countOne: 'Admin · {n} agent',
     countOther: 'Admin · {n} agents',
@@ -121,6 +123,8 @@ export const es: Messages<typeof en> = {
       'Esta área está restringida a administradores. Pida a un administrador que eleve su cuenta o inicie sesión con una cuenta que tenga ese rol.',
   },
   agents: {
+    platformAdmin: 'Plataforma',
+    platformAdminHint: 'Administrador de plataforma: puede ver todos los socios y cambiar entre ellos',
     title: 'Gestión de agentes',
     countOne: 'Administración · {n} agente',
     countOther: 'Administración · {n} agentes',

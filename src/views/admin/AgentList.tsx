@@ -16,6 +16,7 @@ type Agent = {
   is_active: boolean
   must_change_password: boolean
   preferred_language?: string | null
+  is_platform_admin?: boolean
   last_login_at: string | null
   created_at: string
 }
@@ -179,6 +180,23 @@ function AgentListInner() {
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                       {roleIcon(agent.role)}
                       {tMaybe(`common.roles.${agent.role}`, agent.role)}
+                      {agent.is_platform_admin && (
+                        <span
+                          title={t('admin.agents.platformAdminHint')}
+                          style={{
+                            fontSize: 9,
+                            fontWeight: 700,
+                            letterSpacing: '0.1em',
+                            textTransform: 'uppercase',
+                            padding: '1px 6px',
+                            borderRadius: 999,
+                            color: 'var(--accent-deep)',
+                            border: '1px solid var(--accent)',
+                          }}
+                        >
+                          {t('admin.agents.platformAdmin')}
+                        </span>
+                      )}
                     </span>
                   </td>
                   <td style={tdStyle}>

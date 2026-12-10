@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/admin-guard'
 import { createSyntheticCustomer } from '@/lib/synthetic-customer'
+import { supabaseAdmin } from '@/lib/supabase-server'
 
 export async function POST(req: NextRequest) {
   const auth = await requireAdmin()
@@ -13,7 +14,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
   }
 
-  const result = await createSyntheticCustomer({
+  const result = await createSyntheticCustomer({ db: supabaseAdmin, tenantId: auth.agent.tenant_id }, {
     first_name: body.first_name ?? '',
     last_name: body.last_name ?? '',
     email: body.email ?? '',

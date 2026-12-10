@@ -61,13 +61,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Could not update password' }, { status: 500 })
     }
 
-    const newToken = await signSession({
-      id: session.id,
-      email: session.email,
-      full_name: session.full_name,
-      role: session.role,
-      must_change_password: false,
-    })
+    const newToken = await signSession({ ...session, must_change_password: false })
 
     const response = NextResponse.json({ ok: true })
     response.cookies.set(SESSION_COOKIE, newToken, {
