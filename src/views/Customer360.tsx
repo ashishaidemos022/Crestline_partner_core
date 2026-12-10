@@ -986,14 +986,15 @@ function BillingTab({
   methods: import('../lib/types').PaymentMethod[]
 }) {
   const { t, tMaybe } = useI18n()
-  if (!account) {
-    return <EmptyState icon={<Wallet size={28} />} title={t('customer360.billing.empty')} />
-  }
+  // Hooks must run on every render, so this sits above the early return.
   const methodById = useMemo(() => {
     const m: Record<string, import('../lib/types').PaymentMethod> = {}
     methods.forEach((pm) => (m[pm.id] = pm))
     return m
   }, [methods])
+  if (!account) {
+    return <EmptyState icon={<Wallet size={28} />} title={t('customer360.billing.empty')} />
+  }
   const failed = account.payments.filter((p) => p.status === 'failed')
   const autopayNudge = !account.autopay_enabled && Number(account.balance) > 0
 

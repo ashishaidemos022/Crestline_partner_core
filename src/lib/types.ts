@@ -20,7 +20,7 @@ export type Customer = {
 }
 
 export type PolicyType = 'auto' | 'home' | 'umbrella'
-export type PolicyStatus = 'active' | 'pending_renewal' | 'cancelled' | 'lapsed' | string
+export type PolicyStatus = 'active' | 'pending' | 'non_renew' | 'cancelled' | 'lapsed' | string
 
 export type Policy = {
   id: string

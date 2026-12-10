@@ -5,7 +5,7 @@ export type BadgeVariant =
   // LOB
   | 'auto' | 'home' | 'umbrella'
   // Policy status
-  | 'active' | 'pending_renewal' | 'cancelled' | 'lapsed'
+  | 'active' | 'non_renew' | 'cancelled' | 'lapsed'
   // Billing status
   | 'current' | 'past_due' | 'payment_pending'
   // Claim status
@@ -41,7 +41,7 @@ const MAP: Record<BadgeVariant, { fg: string; bg: string; dot?: string; label?: 
   umbrella:            { fg: '#6E5620', bg: 'rgba(184, 138, 58, 0.16)',dot: GOLD, label: 'UMBRELLA' },
 
   active:              { fg: PINE,      bg: 'rgba(23, 64, 59, 0.10)',  dot: PINE, label: 'ACTIVE' },
-  pending_renewal:     { fg: '#7A4D15', bg: 'rgba(192, 123, 44, 0.16)', dot: AMBER, label: 'PENDING RENEWAL' },
+  non_renew:           { fg: '#7A4D15', bg: 'rgba(192, 123, 44, 0.16)', dot: AMBER, label: 'NON-RENEW' },
   cancelled:           { fg: SLATE,     bg: 'rgba(27, 34, 48, 0.06)',  dot: SLATE, label: 'CANCELLED' },
   lapsed:              { fg: RUST_DEEP, bg: 'rgba(165, 63, 43, 0.14)', dot: '#A53F2B', label: 'LAPSED' },
 

@@ -76,7 +76,8 @@ export function PolicyCenter() {
           options={[
             ['ALL', t('policies.allStatuses')],
             ['active', t('policies.status.active')],
-            ['pending_renewal', t('policies.status.pending_renewal')],
+            ['pending', t('policies.status.pending')],
+            ['non_renew', t('policies.status.non_renew')],
             ['cancelled', t('policies.status.cancelled')],
             ['lapsed', t('policies.status.lapsed')],
           ]}

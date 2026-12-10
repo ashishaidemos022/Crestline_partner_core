@@ -11,7 +11,8 @@ export const en = {
   },
   status: {
     active: 'Active',
-    pending_renewal: 'Pending renewal',
+    pending: 'Pending',
+    non_renew: 'Non-renewing',
     cancelled: 'Cancelled',
     lapsed: 'Lapsed',
   },
@@ -46,7 +47,8 @@ export const es: Messages<typeof en> = {
   },
   status: {
     active: 'Activa',
-    pending_renewal: 'Renovación pendiente',
+    pending: 'Pendiente',
+    non_renew: 'Sin renovación',
     cancelled: 'Cancelada',
     lapsed: 'Vencida',
   },
