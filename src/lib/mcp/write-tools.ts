@@ -151,7 +151,7 @@ export function registerWriteTools(server: ToolCollector, key: ApiKeyContext) {
         'Read the details back to the customer and get a yes before calling.',
       inputSchema: {
         cid: z.guid(),
-        year: z.number().int().min(1981).max(thisYear + 1),
+        year: z.number().int().min(1900).max(thisYear + 1),
         make: z.string().trim().min(1).max(50),
         model: z.string().trim().min(1).max(50),
         trim: z.string().trim().max(50).optional(),
