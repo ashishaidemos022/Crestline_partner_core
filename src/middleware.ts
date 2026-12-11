@@ -30,6 +30,7 @@ function deny(req: NextRequest, error: string) {
 
 export const config = {
   matcher: [
-    '/((?!login|api/auth|_next/static|_next/image|favicon.ico|fonts|.*\\.(?:svg|png|jpg|jpeg|gif|ico|webp|css|js)).*)',
+    // api/mcp has no session cookie: it authenticates with a partner API key (src/app/api/mcp/route.ts).
+    '/((?!login|api/auth|api/mcp|_next/static|_next/image|favicon.ico|fonts|.*\\.(?:svg|png|jpg|jpeg|gif|ico|webp|css|js)).*)',
   ],
 }

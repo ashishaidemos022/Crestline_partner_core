@@ -13,9 +13,14 @@
     "check:no-browser-db": "node scripts/check-no-browser-db.mjs",
     "tenant:create": "tsx scripts/tenant-create.ts",
     "tenant:seed-demo": "tsx scripts/tenant-seed-demo.ts",
-    "check:tenant-isolation": "tsx scripts/check-tenant-isolation.ts"
+    "check:tenant-isolation": "tsx scripts/check-tenant-isolation.ts",
+    "mcp:key-create": "tsx scripts/mcp-key.ts create",
+    "mcp:key-list": "tsx scripts/mcp-key.ts list",
+    "mcp:key-revoke": "tsx scripts/mcp-key.ts revoke",
+    "check:mcp-isolation": "tsx scripts/check-mcp-isolation.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@supabase/supabase-js": "^2.104.0",
     "bcryptjs": "^2.4.3",
     "date-fns": "^4.1.0",
@@ -25,7 +30,8 @@
     "next": "^15.0.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
-    "recharts": "^3.8.1"
+    "recharts": "^3.8.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.2.4",

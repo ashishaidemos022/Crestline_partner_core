@@ -169,6 +169,40 @@ admin route filters by it; anything addressed by id in another tenant is a 404.
 * Moving a customer between tenants: update `customers.tenant_id` inside a
   transaction after `set constraints all deferred;` — related rows follow.
 
+### Partner AI agents (MCP endpoint)
+
+A partner's own AI agent can read its tenant's data through an MCP server at
+`/api/mcp` (Streamable HTTP, stateless, JSON responses). The partner gets an
+API key, not a Supabase key: the app looks the key up, takes the tenant from
+it, and runs fixed read-only tools with its own server-side Supabase key,
+filtered to that tenant. There is no SQL tool.
+
+| Tool | Input | Returns |
+|---|---|---|
+| `find_customer` | phone, email, last_name and/or policy_number | up to 10 matches with `cid` |
+| `get_customer` | `cid` | contact, policies (active vehicles/drivers), claims, billing + payments, payment methods (last four), quotes |
+| `get_policy` | `policy_number` | policy, active vehicles and drivers, policyholder |
+| `get_claim` | `claim_number` | claim, policy, vehicle, customer |
+
+Requires migration `20261213000000_tenant_api_keys.sql`.
+
+```bash
+npm run mcp:key-create accenture "Accenture Talkdesk demo"   # prints the key ONCE
+npm run mcp:key-list [accenture]
+npm run mcp:key-revoke <key-id | crk_prefix>                 # stops working on the next request
+npm run check:mcp-isolation [http://localhost:3000]          # temp keys, cross-tenant probes
+```
+
+Give the partner:
+
+```
+MCP URL:  https://<your deployment>/api/mcp
+Header:   Authorization: Bearer crk_...
+```
+
+Only the key's sha256 is stored; a lost key can't be shown again — revoke it
+and create a new one. One partner can have several keys (e.g. demo + test).
+
 ## Project layout
 
 ```
