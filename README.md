@@ -182,8 +182,12 @@ that tenant. There is no SQL tool. A key is read-only unless it is given the
 |---|---|---|
 | `find_customer` | phone, email, last_name and/or policy_number | up to 10 matches with `cid` |
 | `get_customer` | `cid` | contact, policies (active vehicles/drivers), claims, billing + payments, payment methods (last four), quotes |
-| `get_policy` | `policy_number` | policy, active vehicles and drivers, policyholder |
-| `get_claim` | `claim_number` | claim, policy, vehicle, customer |
+| `get_policy` | `policy_number`, cid? | policy, active vehicles and drivers, policyholder (with cid: only that customer's) |
+| `get_claim` | `claim_number`, cid? | claim, policy, vehicle, customer (with cid: only that customer's; agents should always pass it) |
+| `list_policies` | `cid` | the customer's policies: number, type, status, dates |
+| `list_vehicles` | `cid` | active vehicles on active auto policies, auto policy numbers, mailing address |
+| `list_drivers` | `cid`, removable_only? | active drivers on active auto policies, each with `removable` |
+| `list_claims` | `cid`, limit? (10, max 25) | the customer's claims, newest loss first |
 | `update_mailing_address` *(write)* | `cid`, street, city, state?, zip, country? | new and previous address |
 | `add_vehicle` *(write)* | `cid`, year, make, model, trim?, vin?, usage?, annual_mileage?, ownership?, lienholder_name?, garaging_address?, policy_number? | the new vehicle (garaged at the mailing address unless given) |
 | `update_vehicle` *(write)* | `cid`, `vehicle_id`, any of vin / trim / usage / annual_mileage / ownership / lienholder_name / garaging_address | the updated vehicle |

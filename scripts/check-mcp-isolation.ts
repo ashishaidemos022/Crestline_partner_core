@@ -43,7 +43,10 @@ if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
 }
 const db = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } })
 
-const READ_TOOLS = ['find_customer', 'get_claim', 'get_customer', 'get_policy']
+const READ_TOOLS = [
+  'find_customer', 'get_claim', 'get_customer', 'get_policy',
+  'list_claims', 'list_drivers', 'list_policies', 'list_vehicles',
+]
 const WRITE_TOOLS = [
   'add_driver', 'add_vehicle', 'file_claim', 'log_auth_event',
   'remove_driver', 'remove_vehicle', 'update_mailing_address', 'update_vehicle',
@@ -232,6 +235,27 @@ async function checkOwn(t: Tenant, key: string, s: Sample) {
     fail(`${t.slug}: own policy ${s.policies[0]} not found`)
   if (s.claims[0] && (await tool(key, 'get_claim', { claim_number: s.claims[0] })).isError)
     fail(`${t.slug}: own claim ${s.claims[0]} not found`)
+  if (s.customers[0]) {
+    for (const name of ['list_policies', 'list_vehicles', 'list_drivers', 'list_claims'])
+      if ((await tool(key, name, { cid: s.customers[0].cid })).isError) fail(`${t.slug}: ${name} on own customer failed`)
+  }
+  // Same tenant, other customer: get_claim / get_policy with cid must not return someone else's record.
+  if (s.claims[0]) {
+    const { data: cl } = await db.from('claims').select('customer_id').eq('claim_number', s.claims[0]).single()
+    const other = s.customers.find((c) => c.cid !== cl?.customer_id)
+    if (cl && other) {
+      if ((await tool(key, 'get_claim', { claim_number: s.claims[0], cid: cl.customer_id })).isError)
+        fail(`${t.slug}: get_claim with the owner's cid failed`)
+      if (!(await tool(key, 'get_claim', { claim_number: s.claims[0], cid: other.cid })).isError)
+        fail(`${t.slug}: get_claim returned claim ${s.claims[0]} for a different customer`)
+    }
+  }
+  if (s.policies[0]) {
+    const { data: po } = await db.from('policies').select('customer_id').eq('policy_number', s.policies[0]).single()
+    const other = s.customers.find((c) => c.cid !== po?.customer_id)
+    if (po && other && !(await tool(key, 'get_policy', { policy_number: s.policies[0], cid: other.cid })).isError)
+      fail(`${t.slug}: get_policy returned policy ${s.policies[0]} for a different customer`)
+  }
 }
 
 async function checkPair(a: Tenant, aKey: string, sa: Sample, b: Tenant, sb: Sample) {
@@ -245,6 +269,8 @@ async function checkPair(a: Tenant, aKey: string, sa: Sample, b: Tenant, sb: Sam
 
   for (const c of sb.customers) {
     await expectError(`customer ${c.cid}`, 'get_customer', { cid: c.cid })
+    for (const name of ['list_policies', 'list_vehicles', 'list_drivers', 'list_claims'])
+      await expectError(`${name} for ${c.cid}`, name, { cid: c.cid })
     if (!(await existsInTenant(a.id, 'phone', c.phone)))
       await expectError(`phone ${c.phone}`, 'find_customer', { phone: c.phone })
     if (c.email && !(await existsInTenant(a.id, 'email', c.email)))
