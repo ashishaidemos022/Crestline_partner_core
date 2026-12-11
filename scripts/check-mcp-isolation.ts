@@ -18,8 +18,11 @@
 //   * B's sampled customers and vehicles are byte-for-byte unchanged after all
 //     probes;
 //   * the write tools work on a FICTIONAL customer (email @example.com): it
-//     changes the address and adds / updates / removes a vehicle, then puts
-//     everything back (address + updated_at restored, test vehicle deleted).
+//     logs an auth event, changes the address, adds a vehicle, files a claim
+//     on it, updates and removes the vehicle, adds and removes a driver, and
+//     checks the refusals (future loss date, removing the policyholder); then
+//     puts everything back (address + updated_at restored; the test auth
+//     event, claim, vehicle and driver rows deleted).
 // Skips the positive write test if no tenant has a fictional customer with an
 // active auto policy.
 import { loadEnvConfig } from '@next/env'
@@ -41,8 +44,17 @@ if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
 const db = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } })
 
 const READ_TOOLS = ['find_customer', 'get_claim', 'get_customer', 'get_policy']
-const WRITE_TOOLS = ['add_vehicle', 'remove_vehicle', 'update_mailing_address', 'update_vehicle']
+const WRITE_TOOLS = [
+  'add_driver', 'add_vehicle', 'file_claim', 'log_auth_event',
+  'remove_driver', 'remove_vehicle', 'update_mailing_address', 'update_vehicle',
+]
 const SAMPLE = 5
+const TEST_CLAIM = {
+  loss_type: 'glass',
+  loss_date: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
+  loss_description: 'MCP isolation test',
+  loss_location: 'Testville',
+}
 const TEST_ADDRESS = { street: '1 MCP Isolation Test St', city: 'Testville', state: 'TX', zip: '00000', country: 'US' }
 
 type Tenant = { id: string; slug: string }
@@ -51,6 +63,7 @@ type Sample = {
   policies: string[]
   claims: string[]
   vehicles: { id: string; cid: string }[]
+  drivers: { id: string; cid: string }[] // removable (non-policyholder) drivers
 }
 
 let failures = 0
@@ -128,7 +141,7 @@ async function toolNames(key: string) {
 }
 
 async function sample(t: Tenant): Promise<Sample> {
-  const [c, p, cl, v] = await Promise.all([
+  const [c, p, cl, v, d] = await Promise.all([
     db.from('customers').select('cid, phone, email').eq('tenant_id', t.id).limit(SAMPLE),
     db.from('policies').select('policy_number').eq('tenant_id', t.id).limit(SAMPLE),
     db.from('claims').select('claim_number').eq('tenant_id', t.id).limit(SAMPLE),
@@ -140,23 +153,38 @@ async function sample(t: Tenant): Promise<Sample> {
       .eq('policy.type', 'auto')
       .eq('policy.status', 'active')
       .limit(SAMPLE),
+    db
+      .from('drivers')
+      .select('id, policy:policies!inner(customer_id, type, status)')
+      .eq('tenant_id', t.id)
+      .eq('status', 'active')
+      .neq('relationship', 'self')
+      .eq('is_primary_named_insured', false)
+      .eq('policy.type', 'auto')
+      .eq('policy.status', 'active')
+      .limit(SAMPLE),
   ])
-  for (const r of [c, p, cl, v]) if (r.error) throw new Error(r.error.message)
+  for (const r of [c, p, cl, v, d]) if (r.error) throw new Error(r.error.message)
+  const owner = (r: { policy: unknown }) => (r.policy as { customer_id: string }).customer_id
   return {
     customers: c.data ?? [],
     policies: (p.data ?? []).map((r) => r.policy_number),
     claims: (cl.data ?? []).map((r) => r.claim_number),
-    vehicles: (v.data ?? []).map((r) => ({
-      id: r.id as string,
-      cid: (r.policy as unknown as { customer_id: string }).customer_id,
-    })),
+    vehicles: (v.data ?? []).map((r) => ({ id: r.id as string, cid: owner(r) })),
+    drivers: (d.data ?? []).map((r) => ({ id: r.id as string, cid: owner(r) })),
   }
 }
 
-/** Full rows of a sample's customers and vehicles, to prove probes changed nothing. */
-async function snapshot(s: Sample) {
-  const cids = [...new Set([...s.customers.map((c) => c.cid), ...s.vehicles.map((v) => v.cid)])]
-  const [c, v] = await Promise.all([
+/** Full rows of a sample's customers, vehicles and drivers, plus the tenant's
+ *  claim / auth-event / driver / vehicle counts, to prove probes changed nothing. */
+async function snapshot(tenantId: string, s: Sample) {
+  const cids = [...new Set([...s.customers, ...s.vehicles, ...s.drivers].map((x) => x.cid))]
+  const count = async (table: string) => {
+    const { count: n, error } = await db.from(table).select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId)
+    if (error) throw new Error(`${table}: ${error.message}`)
+    return n
+  }
+  const [c, v, d, ...counts] = await Promise.all([
     db.from('customers').select('*').in('cid', cids).order('cid'),
     db
       .from('vehicles')
@@ -166,9 +194,21 @@ async function snapshot(s: Sample) {
         s.vehicles.map((x) => x.id),
       )
       .order('id'),
+    db
+      .from('drivers')
+      .select('*')
+      .in(
+        'id',
+        s.drivers.map((x) => x.id),
+      )
+      .order('id'),
+    count('claims'),
+    count('auth_events'),
+    count('drivers'),
+    count('vehicles'),
   ])
-  if (c.error || v.error) throw new Error((c.error ?? v.error)!.message)
-  return JSON.stringify([c.data, v.data])
+  if (c.error || v.error || d.error) throw new Error((c.error ?? v.error ?? d.error)!.message)
+  return JSON.stringify([c.data, v.data, d.data, counts])
 }
 
 /** Phones / emails that also exist in tenant A can legitimately match A's own customer. */
@@ -212,6 +252,15 @@ async function checkPair(a: Tenant, aKey: string, sa: Sample, b: Tenant, sb: Sam
     // Writes against B's customer
     await expectError(`address of ${c.cid}`, 'update_mailing_address', { cid: c.cid, ...TEST_ADDRESS })
     await expectError(`add_vehicle for ${c.cid}`, 'add_vehicle', { cid: c.cid, year: 2020, make: 'Test', model: 'Probe' })
+    await expectError(`auth event for ${c.cid}`, 'log_auth_event', { cid: c.cid, event_type: 'auth_failed', result: 'failure' })
+    await expectError(`add_driver for ${c.cid}`, 'add_driver', {
+      cid: c.cid,
+      first_name: 'Test',
+      last_name: 'Probe',
+      date_of_birth: '1990-01-01',
+      relationship: 'other',
+    })
+    await expectError(`file_claim for ${c.cid}`, 'file_claim', { cid: c.cid, ...TEST_CLAIM })
   }
   for (const pn of sb.policies) {
     await expectError(`policy ${pn}`, 'get_policy', { policy_number: pn })
@@ -231,7 +280,13 @@ async function checkPair(a: Tenant, aKey: string, sa: Sample, b: Tenant, sb: Sam
         annual_mileage: 1,
       })
       await expectError(`vehicle ${v.id} via own cid (remove)`, 'remove_vehicle', { cid: ownCid, vehicle_id: v.id })
+      await expectError(`vehicle ${v.id} via own cid (claim)`, 'file_claim', { cid: ownCid, vehicle_id: v.id, ...TEST_CLAIM })
     }
+    await expectError(`vehicle ${v.id} (claim)`, 'file_claim', { cid: v.cid, vehicle_id: v.id, ...TEST_CLAIM })
+  }
+  for (const d of sb.drivers) {
+    await expectError(`driver ${d.id} (remove)`, 'remove_driver', { cid: d.cid, driver_id: d.id })
+    if (ownCid) await expectError(`driver ${d.id} via own cid (remove)`, 'remove_driver', { cid: ownCid, driver_id: d.id })
   }
   console.log(`  ${a.slug} → ${b.slug}: ${probes} probes`)
 }
@@ -254,7 +309,14 @@ async function positiveWrites(tenants: Tenant[], keys: Map<string, string>) {
     const label = `${t.slug} fictional customer ${c.cid}`
     console.log(`\nWrite tools on ${label}`)
     let vehicleId: string | null = null
+    let driverId: string | null = null
+    let claimId: string | null = null
+    let authEventId: string | null = null
     try {
+      const ev = await tool(key, 'log_auth_event', { cid: c.cid, event_type: 'auth_success', result: 'success', delivery_method: 'sms' })
+      authEventId = ev.json?.id ?? null
+      if (ev.isError || !authEventId) fail(`log_auth_event: ${ev.text.slice(0, 160)}`)
+
       const addr = await tool(key, 'update_mailing_address', { cid: c.cid, ...TEST_ADDRESS })
       if (addr.isError || addr.json?.mailing_address?.street !== TEST_ADDRESS.street)
         fail(`update_mailing_address: ${addr.text.slice(0, 160)}`)
@@ -277,6 +339,18 @@ async function positiveWrites(tenants: Tenant[], keys: Map<string, string>) {
       }
 
       if (vehicleId) {
+        const claim = await tool(key, 'file_claim', { cid: c.cid, vehicle_id: vehicleId, ...TEST_CLAIM })
+        claimId = claim.json?.claim?.id ?? null
+        if (claim.isError || !/^CLM-\d{6}$/.test(claim.json?.claim?.claim_number ?? ''))
+          fail(`file_claim: ${claim.text.slice(0, 160)}`)
+        const future = await tool(key, 'file_claim', {
+          cid: c.cid,
+          vehicle_id: vehicleId,
+          ...TEST_CLAIM,
+          loss_date: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10),
+        })
+        if (!future.isError) fail('file_claim: a future loss_date should be refused')
+
         const upd = await tool(key, 'update_vehicle', { cid: c.cid, vehicle_id: vehicleId, annual_mileage: 4321, usage: 'pleasure' })
         if (upd.isError || upd.json?.vehicle?.annual_mileage !== 4321) fail(`update_vehicle: ${upd.text.slice(0, 160)}`)
 
@@ -285,15 +359,53 @@ async function positiveWrites(tenants: Tenant[], keys: Map<string, string>) {
         const again = await tool(key, 'remove_vehicle', { cid: c.cid, vehicle_id: vehicleId })
         if (!again.isError) fail('remove_vehicle: removing an inactive vehicle should fail')
       }
-      console.log('  update_mailing_address, add_vehicle, update_vehicle, remove_vehicle exercised')
+      const drv = await tool(key, 'add_driver', {
+        cid: c.cid,
+        first_name: 'Testdriver',
+        last_name: 'Isolation',
+        date_of_birth: '1990-05-15',
+        relationship: 'parent',
+      })
+      driverId = drv.json?.driver?.id ?? null
+      if (drv.isError && policies.length > 1) {
+        console.log('  (customer has several auto policies; add_driver correctly asked for policy_number)')
+      } else if (drv.isError || !driverId) {
+        fail(`add_driver: ${drv.text.slice(0, 160)}`)
+      } else if (drv.json.driver.relationship !== 'other') {
+        fail(`add_driver: parent should be stored as other, got ${drv.json.driver.relationship}`)
+      }
+      if (driverId) {
+        const rd = await tool(key, 'remove_driver', { cid: c.cid, driver_id: driverId })
+        if (rd.isError || !rd.json?.removed) fail(`remove_driver: ${rd.text.slice(0, 160)}`)
+      }
+      const { data: self } = await db
+        .from('drivers')
+        .select('id')
+        .eq('relationship', 'self')
+        .eq('status', 'active')
+        .in(
+          'policy_id',
+          policies.map((p) => p.id),
+        )
+        .limit(1)
+      if (self?.[0]) {
+        const rs = await tool(key, 'remove_driver', { cid: c.cid, driver_id: self[0].id })
+        if (!rs.isError) fail('remove_driver: removing the policyholder should be refused')
+      }
+      console.log(
+        '  log_auth_event, update_mailing_address, add_vehicle, file_claim, update_vehicle, remove_vehicle, add_driver, remove_driver exercised',
+      )
     } finally {
+      if (claimId) await db.from('claims').delete().eq('id', claimId)
       if (vehicleId) await db.from('vehicles').delete().eq('id', vehicleId)
+      if (driverId) await db.from('drivers').delete().eq('id', driverId)
+      if (authEventId) await db.from('auth_events').delete().eq('id', authEventId)
       const { error } = await db
         .from('customers')
         .update({ mailing_address: c.mailing_address, updated_at: c.updated_at })
         .eq('cid', c.cid)
       if (error) fail(`RESTORE FAILED for ${label}: ${error.message}`)
-      else console.log('  restored (address + updated_at, test vehicle deleted)')
+      else console.log('  restored (address + updated_at; test auth event, claim, vehicle and driver deleted)')
     }
     return
   }
@@ -349,13 +461,13 @@ async function main() {
   // Isolation: reads and writes against other tenants
   console.log('Tenant isolation')
   const before = new Map<string, string>()
-  for (const t of withData) before.set(t.id, await snapshot(samples.get(t.id)!))
+  for (const t of withData) before.set(t.id, await snapshot(t.id, samples.get(t.id)!))
   for (const a of withData) await checkOwn(a, keys.get(a.id)!, samples.get(a.id)!)
   for (const a of tenants ?? [])
     for (const b of withData)
       if (a.id !== b.id) await checkPair(a, keys.get(a.id)!, samples.get(a.id)!, b, samples.get(b.id)!)
   for (const t of withData)
-    if ((await snapshot(samples.get(t.id)!)) !== before.get(t.id)) fail(`${t.slug}: sampled rows CHANGED during cross-tenant probes`)
+    if ((await snapshot(t.id, samples.get(t.id)!)) !== before.get(t.id)) fail(`${t.slug}: sampled rows CHANGED during cross-tenant probes`)
 
   await positiveWrites(withData, keys)
 }

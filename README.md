@@ -188,9 +188,16 @@ that tenant. There is no SQL tool. A key is read-only unless it is given the
 | `add_vehicle` *(write)* | `cid`, year, make, model, trim?, vin?, usage?, annual_mileage?, ownership?, lienholder_name?, garaging_address?, policy_number? | the new vehicle (garaged at the mailing address unless given) |
 | `update_vehicle` *(write)* | `cid`, `vehicle_id`, any of vin / trim / usage / annual_mileage / ownership / lienholder_name / garaging_address | the updated vehicle |
 | `remove_vehicle` *(write)* | `cid`, `vehicle_id` | marks it inactive (soft delete); refuses the last vehicle on a policy |
+| `log_auth_event` *(write)* | event_type, result, cid?, delivery_method? | logs an identity-verification event (Activity log); no cid for "no account" |
+| `add_driver` *(write)* | `cid`, first_name, last_name, date_of_birth (YYYY-MM-DD, 14+), relationship (spouse/child/parent/other), license_number?, license_state?, primary_vehicle_id?, policy_number? | the new driver (`parent` is stored as `other`) |
+| `remove_driver` *(write)* | `cid`, `driver_id` | marks it inactive; refuses the policyholder (`self` / primary named insured) |
+| `file_claim` *(write)* | `cid`, vehicle_id? (required if >1 vehicle), loss_type (collision/comprehensive/glass/theft/vandalism/weather/water_damage/other), loss_date, loss_description, loss_location, police_report_number? | the claim: `CLM-######`, status `reported`, adjuster Sarah Mitchell (auto FNOL only) |
 
 Write tools check that the customer is in the key's tenant and that the
-vehicle is active on one of that customer's active auto policies. Each write
+vehicle / driver is active on one of that customer's active auto policies.
+They mirror the Talkdesk agents' SQL (same soft deletes, claim number format
+and default adjuster), so the agents can switch from `execute_sql` to
+`crestline_action` without behaviour changes. Each write
 is logged (`mcp_write` lines in the Vercel function logs, with the key id).
 
 Requires migration `20261213000000_tenant_api_keys.sql`.
