@@ -17,7 +17,8 @@
     "mcp:key-create": "tsx scripts/mcp-key.ts create",
     "mcp:key-list": "tsx scripts/mcp-key.ts list",
     "mcp:key-revoke": "tsx scripts/mcp-key.ts revoke",
-    "check:mcp-isolation": "tsx scripts/check-mcp-isolation.ts"
+    "check:mcp-isolation": "tsx scripts/check-mcp-isolation.ts",
+    "mcp:key-scopes": "tsx scripts/mcp-key.ts scopes"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

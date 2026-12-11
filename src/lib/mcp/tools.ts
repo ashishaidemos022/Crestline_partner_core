@@ -6,36 +6,19 @@
 // tenant_id; embedded child rows share the tenant through the composite
 // foreign keys (migration 20261211000000_multi_tenant.sql).
 //
-// All tools are read-only for now.
+// Read tools are always registered. Write tools (write-tools.ts) are added
+// only when the key has the 'write' scope.
 import 'server-only'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { supabaseAdmin } from '../supabase-server'
 import { getCustomer360 } from '../data/queries'
 import type { ApiKeyContext } from './api-keys'
+import { check, fail, notFound, ok, safely } from './tool-helpers'
+import { registerWriteTools } from './write-tools'
 
 const MAX_MATCHES = 10
 const CUSTOMER_COLS = 'cid, first_name, last_name, email, phone'
-
-type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
-
-const ok = (data: unknown): ToolResult => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] })
-const notFound = (what: string): ToolResult => ({ content: [{ type: 'text', text: `${what} not found.` }], isError: true })
-
-/** Run a tool body; never pass database error text to the caller. */
-async function safely(name: string, body: () => Promise<ToolResult>): Promise<ToolResult> {
-  try {
-    return await body()
-  } catch (e) {
-    console.error(`mcp tool ${name} failed:`, e)
-    return { content: [{ type: 'text', text: 'Internal error. Try again later.' }], isError: true }
-  }
-}
-
-function check<T>(res: { data: T | null; error: { message: string } | null }): T | null {
-  if (res.error) throw new Error(res.error.message)
-  return res.data
-}
 
 /** Escape LIKE wildcards so user input matches literally. */
 const literal = (s: string) => s.replace(/[\\%_]/g, (c) => '\\' + c)
@@ -48,13 +31,16 @@ const normalizePhone = (s: string) => {
 
 export function buildMcpServer(key: ApiKeyContext): McpServer {
   const tenantId = key.tenantId
+  const canWrite = key.scopes.includes('write')
   const server = new McpServer(
     { name: 'crestline-insurance', version: '1.0.0' },
     {
       instructions:
         `Crestline Insurance customer data for ${key.tenantName}. ` +
         'Start with find_customer to get a customer id (cid), then get_customer for policies, claims and billing. ' +
-        'All tools are read-only.',
+        (canWrite
+          ? 'Write tools change real records: confirm every change with the customer first, and pass the cid from find_customer.'
+          : 'This key is read-only.'),
     },
   )
 
@@ -76,7 +62,7 @@ export function buildMcpServer(key: ApiKeyContext): McpServer {
     ({ phone, email, last_name, policy_number }) =>
       safely('find_customer', async () => {
         if (!phone && !email && !last_name && !policy_number) {
-          return { content: [{ type: 'text', text: 'Give a phone, email, last name or policy number.' }], isError: true }
+          return fail('Give a phone, email, last name or policy number.')
         }
 
         let q = supabaseAdmin.from('customers').select(CUSTOMER_COLS).eq('tenant_id', tenantId)
@@ -100,7 +86,7 @@ export function buildMcpServer(key: ApiKeyContext): McpServer {
           q = q.eq('cid', policy.customer_id)
         }
 
-        const matches = check(await q.order('last_name').limit(MAX_MATCHES)) ?? []
+        const matches = check<Record<string, unknown>[]>(await q.order('last_name').limit(MAX_MATCHES)) ?? []
         if (matches.length === 0) return notFound('Customer')
         return ok({ matches })
       }),
@@ -176,6 +162,8 @@ export function buildMcpServer(key: ApiKeyContext): McpServer {
         return claim ? ok(claim) : notFound('Claim')
       }),
   )
+
+  if (canWrite) registerWriteTools(server, key)
 
   return server
 }

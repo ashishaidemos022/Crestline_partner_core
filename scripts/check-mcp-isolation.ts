@@ -1,15 +1,23 @@
 // Cross-tenant isolation test for the MCP endpoint (/api/mcp). Run against a
-// dev server (npm run dev) on a database with the tenant_api_keys migration
-// and at least two tenants with customers:
+// dev server (npm run dev) or a deployment, on a database with the
+// tenant_api_keys migration and at least two tenants with customers:
 //   npm run check:mcp-isolation [base-url=http://localhost:3000]
 //
-// It creates a temporary API key per tenant (deleted at the end) and checks:
-//   * no key, a malformed key and a revoked key all get 401;
-//   * tools/list shows only the expected read-only tools (no SQL tool);
+// It creates temporary API keys (deleted at the end) and checks:
+//   * no key, a malformed, unknown or revoked key all get 401;
+//   * a read key lists only the read tools and cannot call a write tool;
+//     a write key lists read + write tools (never a SQL tool);
 //   * with tenant A's key, A's own customer / policy / claim are found;
-//   * with tenant A's key, tenant B's customers, policies and claims are not
-//     found by any tool (by id, phone, email, policy number, claim number).
-// It only reads customer data; the only writes are its own temporary keys.
+//   * with tenant A's key, tenant B's customers, policies, claims and
+//     vehicles are not found by any read tool, and every write tool fails on
+//     them (also when mixing A's own cid with B's vehicle id);
+//   * B's sampled customers and vehicles are byte-for-byte unchanged after all
+//     probes;
+//   * the write tools work on a FICTIONAL customer (email @example.com): it
+//     changes the address and adds / updates / removes a vehicle, then puts
+//     everything back (address + updated_at restored, test vehicle deleted).
+// Skips the positive write test if no tenant has a fictional customer with an
+// active auto policy.
 import { loadEnvConfig } from '@next/env'
 import { createClient } from '@supabase/supabase-js'
 import { createHash, randomBytes } from 'node:crypto'
@@ -25,14 +33,17 @@ if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
 }
 const db = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } })
 
-const EXPECTED_TOOLS = ['find_customer', 'get_claim', 'get_customer', 'get_policy']
+const READ_TOOLS = ['find_customer', 'get_claim', 'get_customer', 'get_policy']
+const WRITE_TOOLS = ['add_vehicle', 'remove_vehicle', 'update_mailing_address', 'update_vehicle']
 const SAMPLE = 5
+const TEST_ADDRESS = { street: '1 MCP Isolation Test St', city: 'Testville', state: 'TX', zip: '00000', country: 'US' }
 
 type Tenant = { id: string; slug: string }
 type Sample = {
   customers: { cid: string; phone: string; email: string | null }[]
   policies: string[]
   claims: string[]
+  vehicles: { id: string; cid: string }[]
 }
 
 let failures = 0
@@ -42,7 +53,7 @@ const fail = (msg: string) => {
 }
 const tempKeyIds: string[] = []
 
-async function mintTempKey(t: Tenant) {
+async function mintTempKey(t: Tenant, scopes = ['read', 'write']) {
   const key = 'crk_' + randomBytes(32).toString('base64url')
   const { data, error } = await db
     .from('tenant_api_keys')
@@ -52,6 +63,7 @@ async function mintTempKey(t: Tenant) {
       key_prefix: key.slice(0, 12),
       key_hash: createHash('sha256').update(key).digest('hex'),
       created_by: 'check-mcp-isolation',
+      scopes,
     })
     .select('id')
     .single()
@@ -79,26 +91,67 @@ async function rpc(key: string | null, method: string, params: unknown = {}) {
   return { status: res.status, body }
 }
 
+/** Call a tool. isError is true for a tool error AND for a protocol error (e.g. unknown tool). */
 async function tool(key: string, name: string, args: Record<string, unknown>) {
   const r = await rpc(key, 'tools/call', { name, arguments: args })
   if (r.status !== 200) throw new Error(`${name}: HTTP ${r.status} ${JSON.stringify(r.body)}`)
+  if (r.body?.error) return { isError: true, text: String(r.body.error.message ?? ''), json: null }
   const result = r.body?.result
   const text: string = result?.content?.[0]?.text ?? ''
-  return { isError: !!result?.isError, text }
+  let json: any = null
+  try {
+    json = JSON.parse(text)
+  } catch {}
+  return { isError: !!result?.isError, text, json }
+}
+
+async function toolNames(key: string) {
+  const list = await rpc(key, 'tools/list')
+  return ((list.body?.result?.tools ?? []) as { name: string }[]).map((x) => x.name).sort()
 }
 
 async function sample(t: Tenant): Promise<Sample> {
-  const [c, p, cl] = await Promise.all([
+  const [c, p, cl, v] = await Promise.all([
     db.from('customers').select('cid, phone, email').eq('tenant_id', t.id).limit(SAMPLE),
     db.from('policies').select('policy_number').eq('tenant_id', t.id).limit(SAMPLE),
     db.from('claims').select('claim_number').eq('tenant_id', t.id).limit(SAMPLE),
+    db
+      .from('vehicles')
+      .select('id, policy:policies!inner(customer_id, type, status)')
+      .eq('tenant_id', t.id)
+      .eq('status', 'active')
+      .eq('policy.type', 'auto')
+      .eq('policy.status', 'active')
+      .limit(SAMPLE),
   ])
-  for (const r of [c, p, cl]) if (r.error) throw new Error(r.error.message)
+  for (const r of [c, p, cl, v]) if (r.error) throw new Error(r.error.message)
   return {
     customers: c.data ?? [],
     policies: (p.data ?? []).map((r) => r.policy_number),
     claims: (cl.data ?? []).map((r) => r.claim_number),
+    vehicles: (v.data ?? []).map((r) => ({
+      id: r.id as string,
+      cid: (r.policy as unknown as { customer_id: string }).customer_id,
+    })),
   }
+}
+
+/** Full rows of a sample's customers and vehicles, to prove probes changed nothing. */
+async function snapshot(s: Sample) {
+  const cids = [...new Set([...s.customers.map((c) => c.cid), ...s.vehicles.map((v) => v.cid)])]
+  const [c, v] = await Promise.all([
+    db.from('customers').select('*').in('cid', cids).order('cid'),
+    db
+      .from('vehicles')
+      .select('*')
+      .in(
+        'id',
+        s.vehicles.map((x) => x.id),
+      )
+      .order('id'),
+  ])
+  if (c.error || v.error) throw new Error((c.error ?? v.error)!.message)
+  return JSON.stringify([c.data, v.data])
 }
 
 /** Phones / emails that also exist in tenant A can legitimately match A's own customer. */
@@ -124,39 +177,110 @@ async function checkOwn(t: Tenant, key: string, s: Sample) {
     fail(`${t.slug}: own claim ${s.claims[0]} not found`)
 }
 
-async function checkPair(a: Tenant, aKey: string, b: Tenant, sb: Sample) {
+async function checkPair(a: Tenant, aKey: string, sa: Sample, b: Tenant, sb: Sample) {
   let probes = 0
-  const leak = (what: string, text: string) => fail(`${a.slug} key sees ${b.slug} ${what}: ${text.slice(0, 120)}`)
+  const leak = (what: string, text: string) => fail(`${a.slug} key reaches ${b.slug} ${what}: ${text.slice(0, 120)}`)
+  const expectError = async (what: string, name: string, args: Record<string, unknown>) => {
+    probes++
+    const r = await tool(aKey, name, args)
+    if (!r.isError) leak(what, r.text)
+  }
 
   for (const c of sb.customers) {
-    probes++
-    const r = await tool(aKey, 'get_customer', { cid: c.cid })
-    if (!r.isError) leak(`customer ${c.cid}`, r.text)
-
-    if (!(await existsInTenant(a.id, 'phone', c.phone))) {
-      probes++
-      const f = await tool(aKey, 'find_customer', { phone: c.phone })
-      if (!f.isError) leak(`phone ${c.phone}`, f.text)
-    }
-    if (c.email && !(await existsInTenant(a.id, 'email', c.email))) {
-      probes++
-      const f = await tool(aKey, 'find_customer', { email: c.email })
-      if (!f.isError) leak(`email ${c.email}`, f.text)
-    }
+    await expectError(`customer ${c.cid}`, 'get_customer', { cid: c.cid })
+    if (!(await existsInTenant(a.id, 'phone', c.phone)))
+      await expectError(`phone ${c.phone}`, 'find_customer', { phone: c.phone })
+    if (c.email && !(await existsInTenant(a.id, 'email', c.email)))
+      await expectError(`email ${c.email}`, 'find_customer', { email: c.email })
+    // Writes against B's customer
+    await expectError(`address of ${c.cid}`, 'update_mailing_address', { cid: c.cid, ...TEST_ADDRESS })
+    await expectError(`add_vehicle for ${c.cid}`, 'add_vehicle', { cid: c.cid, year: 2020, make: 'Test', model: 'Probe' })
   }
   for (const pn of sb.policies) {
-    probes += 2
-    const r = await tool(aKey, 'get_policy', { policy_number: pn })
-    if (!r.isError) leak(`policy ${pn}`, r.text)
-    const f = await tool(aKey, 'find_customer', { policy_number: pn })
-    if (!f.isError) leak(`policy owner ${pn}`, f.text)
+    await expectError(`policy ${pn}`, 'get_policy', { policy_number: pn })
+    await expectError(`policy owner ${pn}`, 'find_customer', { policy_number: pn })
   }
-  for (const cn of sb.claims) {
-    probes++
-    const r = await tool(aKey, 'get_claim', { claim_number: cn })
-    if (!r.isError) leak(`claim ${cn}`, r.text)
+  for (const cn of sb.claims) await expectError(`claim ${cn}`, 'get_claim', { claim_number: cn })
+
+  const ownCid = sa.customers[0]?.cid
+  for (const v of sb.vehicles) {
+    await expectError(`vehicle ${v.id} (update)`, 'update_vehicle', { cid: v.cid, vehicle_id: v.id, annual_mileage: 1 })
+    await expectError(`vehicle ${v.id} (remove)`, 'remove_vehicle', { cid: v.cid, vehicle_id: v.id })
+    if (ownCid) {
+      // A's own customer + B's vehicle id
+      await expectError(`vehicle ${v.id} via own cid (update)`, 'update_vehicle', {
+        cid: ownCid,
+        vehicle_id: v.id,
+        annual_mileage: 1,
+      })
+      await expectError(`vehicle ${v.id} via own cid (remove)`, 'remove_vehicle', { cid: ownCid, vehicle_id: v.id })
+    }
   }
   console.log(`  ${a.slug} → ${b.slug}: ${probes} probes`)
+}
+
+/** Exercise every write tool on one fictional customer, then restore it. */
+async function positiveWrites(tenants: Tenant[], keys: Map<string, string>) {
+  for (const t of tenants) {
+    const { data } = await db
+      .from('customers')
+      .select('cid, mailing_address, updated_at, policies!inner(id, type, status)')
+      .eq('tenant_id', t.id)
+      .ilike('email', '%@example.com')
+      .eq('policies.type', 'auto')
+      .eq('policies.status', 'active')
+      .limit(1)
+    const c = data?.[0]
+    if (!c) continue
+    const key = keys.get(t.id)!
+    const policies = c.policies as unknown as { id: string }[]
+    const label = `${t.slug} fictional customer ${c.cid}`
+    console.log(`\nWrite tools on ${label}`)
+    let vehicleId: string | null = null
+    try {
+      const addr = await tool(key, 'update_mailing_address', { cid: c.cid, ...TEST_ADDRESS })
+      if (addr.isError || addr.json?.mailing_address?.street !== TEST_ADDRESS.street)
+        fail(`update_mailing_address: ${addr.text.slice(0, 160)}`)
+
+      const add = await tool(key, 'add_vehicle', {
+        cid: c.cid,
+        year: 2024,
+        make: 'Testmake',
+        model: 'Isolation',
+        vin: '1HGCM82633A004352',
+        ...(policies.length > 1 ? { policy_number: undefined } : {}),
+      })
+      vehicleId = add.json?.vehicle?.id ?? null
+      if (add.isError && policies.length > 1) {
+        console.log('  (customer has several auto policies; add_vehicle correctly asked for policy_number)')
+      } else if (add.isError || !vehicleId) {
+        fail(`add_vehicle: ${add.text.slice(0, 160)}`)
+      } else if (add.json.vehicle.garaging_address?.street !== TEST_ADDRESS.street) {
+        fail('add_vehicle: garaging address did not default to the mailing address')
+      }
+
+      if (vehicleId) {
+        const upd = await tool(key, 'update_vehicle', { cid: c.cid, vehicle_id: vehicleId, annual_mileage: 4321, usage: 'pleasure' })
+        if (upd.isError || upd.json?.vehicle?.annual_mileage !== 4321) fail(`update_vehicle: ${upd.text.slice(0, 160)}`)
+
+        const rem = await tool(key, 'remove_vehicle', { cid: c.cid, vehicle_id: vehicleId })
+        if (rem.isError || !rem.json?.removed) fail(`remove_vehicle: ${rem.text.slice(0, 160)}`)
+        const again = await tool(key, 'remove_vehicle', { cid: c.cid, vehicle_id: vehicleId })
+        if (!again.isError) fail('remove_vehicle: removing an inactive vehicle should fail')
+      }
+      console.log('  update_mailing_address, add_vehicle, update_vehicle, remove_vehicle exercised')
+    } finally {
+      if (vehicleId) await db.from('vehicles').delete().eq('id', vehicleId)
+      const { error } = await db
+        .from('customers')
+        .update({ mailing_address: c.mailing_address, updated_at: c.updated_at })
+        .eq('cid', c.cid)
+      if (error) fail(`RESTORE FAILED for ${label}: ${error.message}`)
+      else console.log('  restored (address + updated_at, test vehicle deleted)')
+    }
+    return
+  }
+  console.log('\n(skipped positive write test: no fictional @example.com customer with an active auto policy)')
 }
 
 async function main() {
@@ -184,24 +308,39 @@ async function main() {
   await db.from('tenant_api_keys').update({ revoked_at: new Date().toISOString() }).eq('id', revoked.id)
   if ((await rpc(revoked.key, 'tools/list')).status !== 401) fail('revoked key: expected 401')
 
-  // Tool list
-  const anyKey = keys.get(withData[0].id)!
-  const init = await rpc(anyKey, 'initialize', {
+  // Tool lists per scope
+  const writeKey = keys.get(withData[0].id)!
+  const init = await rpc(writeKey, 'initialize', {
     protocolVersion: '2025-06-18',
     capabilities: {},
     clientInfo: { name: 'check-mcp-isolation', version: '1' },
   })
   if (init.status !== 200 || !init.body?.result?.serverInfo) fail(`initialize failed: ${JSON.stringify(init.body)}`)
-  const list = await rpc(anyKey, 'tools/list')
-  const names: string[] = (list.body?.result?.tools ?? []).map((x: { name: string }) => x.name).sort()
-  if (JSON.stringify(names) !== JSON.stringify(EXPECTED_TOOLS)) fail(`tools/list: ${names.join(', ')}`)
-  console.log(`  tools: ${names.join(', ')}\n`)
+  const writeNames = await toolNames(writeKey)
+  const expectedWrite = [...READ_TOOLS, ...WRITE_TOOLS].sort()
+  if (JSON.stringify(writeNames) !== JSON.stringify(expectedWrite)) fail(`write key tools/list: ${writeNames.join(', ')}`)
 
-  // Own data is reachable; other tenants' data is not.
+  const readOnly = await mintTempKey(withData[0], ['read'])
+  const readNames = await toolNames(readOnly.key)
+  if (JSON.stringify(readNames) !== JSON.stringify(READ_TOOLS)) fail(`read key tools/list: ${readNames.join(', ')}`)
+  const ownCid = samples.get(withData[0].id)!.customers[0].cid
+  const blocked = await tool(readOnly.key, 'update_mailing_address', { cid: ownCid, ...TEST_ADDRESS })
+  if (!blocked.isError) fail('read key could call update_mailing_address')
+  console.log(`  read key:  ${readNames.join(', ')}`)
+  console.log(`  write key: ${writeNames.join(', ')}\n`)
+
+  // Isolation: reads and writes against other tenants
   console.log('Tenant isolation')
+  const before = new Map<string, string>()
+  for (const t of withData) before.set(t.id, await snapshot(samples.get(t.id)!))
   for (const a of withData) await checkOwn(a, keys.get(a.id)!, samples.get(a.id)!)
   for (const a of tenants ?? [])
-    for (const b of withData) if (a.id !== b.id) await checkPair(a, keys.get(a.id)!, b, samples.get(b.id)!)
+    for (const b of withData)
+      if (a.id !== b.id) await checkPair(a, keys.get(a.id)!, samples.get(a.id)!, b, samples.get(b.id)!)
+  for (const t of withData)
+    if ((await snapshot(samples.get(t.id)!)) !== before.get(t.id)) fail(`${t.slug}: sampled rows CHANGED during cross-tenant probes`)
+
+  await positiveWrites(withData, keys)
 }
 
 main()

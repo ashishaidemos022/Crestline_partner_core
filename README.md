@@ -174,8 +174,9 @@ admin route filters by it; anything addressed by id in another tenant is a 404.
 A partner's own AI agent can read its tenant's data through an MCP server at
 `/api/mcp` (Streamable HTTP, stateless, JSON responses). The partner gets an
 API key, not a Supabase key: the app looks the key up, takes the tenant from
-it, and runs fixed read-only tools with its own server-side Supabase key,
-filtered to that tenant. There is no SQL tool.
+it, and runs fixed tools with its own server-side Supabase key, filtered to
+that tenant. There is no SQL tool. A key is read-only unless it is given the
+`write` scope.
 
 | Tool | Input | Returns |
 |---|---|---|
@@ -183,14 +184,26 @@ filtered to that tenant. There is no SQL tool.
 | `get_customer` | `cid` | contact, policies (active vehicles/drivers), claims, billing + payments, payment methods (last four), quotes |
 | `get_policy` | `policy_number` | policy, active vehicles and drivers, policyholder |
 | `get_claim` | `claim_number` | claim, policy, vehicle, customer |
+| `update_mailing_address` *(write)* | `cid`, street, city, state?, zip, country? | new and previous address |
+| `add_vehicle` *(write)* | `cid`, year, make, model, trim?, vin?, usage?, annual_mileage?, ownership?, lienholder_name?, garaging_address?, policy_number? | the new vehicle (garaged at the mailing address unless given) |
+| `update_vehicle` *(write)* | `cid`, `vehicle_id`, any of vin / trim / usage / annual_mileage / ownership / lienholder_name / garaging_address | the updated vehicle |
+| `remove_vehicle` *(write)* | `cid`, `vehicle_id` | marks it inactive (soft delete); refuses the last vehicle on a policy |
+
+Write tools check that the customer is in the key's tenant and that the
+vehicle is active on one of that customer's active auto policies. Each write
+is logged (`mcp_write` lines in the Vercel function logs, with the key id).
 
 Requires migration `20261213000000_tenant_api_keys.sql`.
 
 ```bash
-npm run mcp:key-create accenture "Accenture Talkdesk demo"   # prints the key ONCE
+npm run mcp:key-create accenture "Accenture Talkdesk demo"   # read-only; prints the key ONCE
+npm run mcp:key-create accenture "Accenture writer" --write  # read + write tools
 npm run mcp:key-list [accenture]
+npm run mcp:key-scopes <key-id | crk_prefix> read,write      # or: read
 npm run mcp:key-revoke <key-id | crk_prefix>                 # stops working on the next request
-npm run check:mcp-isolation [http://localhost:3000]          # temp keys, cross-tenant probes
+npm run check:mcp-isolation [http://localhost:3000]          # temp keys, cross-tenant read+write probes;
+                                                             # also runs the write tools on one fictional
+                                                             # @example.com customer and restores it
 ```
 
 Give the partner:
