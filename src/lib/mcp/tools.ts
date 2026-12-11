@@ -9,12 +9,11 @@
 // Read tools are always registered. Write tools (write-tools.ts) are added
 // only when the key has the 'write' scope.
 import 'server-only'
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { supabaseAdmin } from '../supabase-server'
 import { getCustomer360 } from '../data/queries'
 import type { ApiKeyContext } from './api-keys'
-import { check, fail, notFound, ok, safely } from './tool-helpers'
+import { check, fail, notFound, ok, safely, ToolCollector, type ToolDef } from './tool-helpers'
 import { registerWriteTools } from './write-tools'
 
 const MAX_MATCHES = 10
@@ -29,20 +28,10 @@ const normalizePhone = (s: string) => {
   return digits ? '+' + digits : ''
 }
 
-export function buildMcpServer(key: ApiKeyContext): McpServer {
+/** Every tool this key may use: read tools always, write tools with the 'write' scope. */
+export function collectTools(key: ApiKeyContext): ToolDef[] {
   const tenantId = key.tenantId
-  const canWrite = key.scopes.includes('write')
-  const server = new McpServer(
-    { name: 'crestline-insurance', version: '1.0.0' },
-    {
-      instructions:
-        `Crestline Insurance customer data for ${key.tenantName}. ` +
-        'Start with find_customer to get a customer id (cid), then get_customer for policies, claims and billing. ' +
-        (canWrite
-          ? 'Write tools change real records: confirm every change with the customer first, and pass the cid from find_customer.'
-          : 'This key is read-only.'),
-    },
-  )
+  const server = new ToolCollector()
 
   server.registerTool(
     'find_customer',
@@ -163,7 +152,7 @@ export function buildMcpServer(key: ApiKeyContext): McpServer {
       }),
   )
 
-  if (canWrite) registerWriteTools(server, key)
+  if (key.scopes.includes('write')) registerWriteTools(server, key)
 
-  return server
+  return server.defs
 }

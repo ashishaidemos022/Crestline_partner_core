@@ -11,11 +11,10 @@
 // soft-deleted (status 'inactive'), only active auto policies change, and a
 // new vehicle is garaged at the mailing address unless one is given.
 import 'server-only'
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { supabaseAdmin } from '../supabase-server'
 import type { ApiKeyContext } from './api-keys'
-import { check, fail, ok, safely } from './tool-helpers'
+import { check, fail, ok, safely, type ToolCollector } from './tool-helpers'
 
 const address = {
   street: z.string().trim().min(1).max(200).describe('Street and number, incl. apartment/unit'),
@@ -47,7 +46,7 @@ function audit(key: ApiKeyContext, tool: string, details: Record<string, unknown
   console.info(JSON.stringify({ mcp_write: tool, key_id: key.keyId, tenant: key.tenantSlug, ...details }))
 }
 
-export function registerWriteTools(server: McpServer, key: ApiKeyContext) {
+export function registerWriteTools(server: ToolCollector, key: ApiKeyContext) {
   const tenantId = key.tenantId
 
   async function customer(cid: string) {

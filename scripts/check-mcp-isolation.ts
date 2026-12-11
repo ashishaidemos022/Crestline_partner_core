@@ -1,7 +1,11 @@
 // Cross-tenant isolation test for the MCP endpoint (/api/mcp). Run against a
 // dev server (npm run dev) or a deployment, on a database with the
 // tenant_api_keys migration and at least two tenants with customers:
-//   npm run check:mcp-isolation [base-url=http://localhost:3000]
+//   npm run check:mcp-isolation [base-url=http://localhost:3000] [--single]
+//
+// --single runs everything through /api/mcp/single, the one-tool endpoint
+// (crestline_action with action + params); the action list stands in for the
+// tool list.
 //
 // It creates temporary API keys (deleted at the end) and checks:
 //   * no key, a malformed, unknown or revoked key all get 401;
@@ -24,7 +28,10 @@ import { createHash, randomBytes } from 'node:crypto'
 
 loadEnvConfig(process.cwd())
 
-const BASE = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
+const argv = process.argv.slice(2)
+const SINGLE = argv.includes('--single')
+const BASE = (argv.find((a) => !a.startsWith('--')) ?? 'http://localhost:3000').replace(/\/$/, '')
+const ENDPOINT = `${BASE}/api/mcp${SINGLE ? '/single' : ''}`
 const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
@@ -79,7 +86,7 @@ async function rpc(key: string | null, method: string, params: unknown = {}) {
     accept: 'application/json, text/event-stream',
   }
   if (key !== null) headers.authorization = `Bearer ${key}`
-  const res = await fetch(`${BASE}/api/mcp`, {
+  const res = await fetch(ENDPOINT, {
     method: 'POST',
     headers,
     body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
@@ -93,7 +100,13 @@ async function rpc(key: string | null, method: string, params: unknown = {}) {
 
 /** Call a tool. isError is true for a tool error AND for a protocol error (e.g. unknown tool). */
 async function tool(key: string, name: string, args: Record<string, unknown>) {
-  const r = await rpc(key, 'tools/call', { name, arguments: args })
+  const r = await rpc(
+    key,
+    'tools/call',
+    SINGLE
+      ? { name: 'crestline_action', arguments: { action: name, params: JSON.stringify(args) } }
+      : { name, arguments: args },
+  )
   if (r.status !== 200) throw new Error(`${name}: HTTP ${r.status} ${JSON.stringify(r.body)}`)
   if (r.body?.error) return { isError: true, text: String(r.body.error.message ?? ''), json: null }
   const result = r.body?.result
@@ -105,9 +118,13 @@ async function tool(key: string, name: string, args: Record<string, unknown>) {
   return { isError: !!result?.isError, text, json }
 }
 
+/** Tool names; in --single mode, the dispatcher's action names (and it must be the only tool). */
 async function toolNames(key: string) {
   const list = await rpc(key, 'tools/list')
-  return ((list.body?.result?.tools ?? []) as { name: string }[]).map((x) => x.name).sort()
+  const tools = (list.body?.result?.tools ?? []) as { name: string; inputSchema?: any }[]
+  if (!SINGLE) return tools.map((x) => x.name).sort()
+  if (tools.length !== 1 || tools[0].name !== 'crestline_action') fail(`single: tools/list = ${tools.map((t) => t.name).join(', ')}`)
+  return ((tools[0]?.inputSchema?.properties?.action?.enum ?? []) as string[]).slice().sort()
 }
 
 async function sample(t: Tenant): Promise<Sample> {
@@ -284,7 +301,7 @@ async function positiveWrites(tenants: Tenant[], keys: Map<string, string>) {
 }
 
 async function main() {
-  console.log(`MCP isolation check against ${BASE}/api/mcp\n`)
+  console.log(`MCP isolation check against ${ENDPOINT}\n`)
 
   const { data: tenants, error } = await db.from('tenants').select('id, slug').order('slug')
   if (error) throw new Error(error.message)

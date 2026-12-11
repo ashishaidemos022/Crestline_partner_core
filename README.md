@@ -209,9 +209,24 @@ npm run check:mcp-isolation [http://localhost:3000]          # temp keys, cross-
 Give the partner:
 
 ```
-MCP URL:  https://<your deployment>/api/mcp
+MCP URL:  https://<your deployment>/api/mcp          (one MCP tool per operation)
+     or:  https://<your deployment>/api/mcp/single   (one tool; for Talkdesk)
 Header:   Authorization: Bearer crk_...
 ```
+
+**Single-tool endpoint (`/api/mcp/single`).** Talkdesk needs a separate skill
+per MCP tool and caps the number of tools, so this endpoint exposes just one
+tool, `crestline_action`, in place of Supabase's `execute_sql`:
+
+| Param | Value |
+|---|---|
+| `action` | one of the tool names above (a read-only key lists only the read ones) |
+| `params` | JSON object as a string, e.g. `{"phone":"+15125550101"}`; `customer_id` is accepted for `cid` |
+
+The tool's description lists every action and its parameters. The server
+validates `params` against the action's schema and runs the same handler as
+`/api/mcp`, with the same tenant and scope checks. It does not accept SQL.
+`npm run check:mcp-isolation -- <url> --single` runs the full test through it.
 
 Only the key's sha256 is stored; a lost key can't be shown again — revoke it
 and create a new one. One partner can have several keys (e.g. demo + test).
