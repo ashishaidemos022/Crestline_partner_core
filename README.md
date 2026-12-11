@@ -204,7 +204,7 @@ Requires migration `20261213000000_tenant_api_keys.sql`.
 
 ```bash
 npm run mcp:key-create accenture "Accenture Talkdesk demo"   # read-only; prints the key ONCE
-npm run mcp:key-create accenture "Accenture writer" --write  # read + write tools
+npm run mcp:key-create -- accenture "Accenture writer" --write   # read + write tools (note the --)
 npm run mcp:key-list [accenture]
 npm run mcp:key-scopes <key-id | crk_prefix> read,write      # or: read
 npm run mcp:key-revoke <key-id | crk_prefix>                 # stops working on the next request

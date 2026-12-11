@@ -1,6 +1,7 @@
 // Manage partner API keys for the MCP endpoint (/api/mcp).
 //
-//   npm run mcp:key-create <tenant-slug> "<label>" [--write]   # prints the key ONCE
+//   npm run mcp:key-create -- <tenant-slug> "<label>" [--write]   # prints the key ONCE
+//   (the -- is needed for --write; without it npm takes --write as its own flag)
 //   npm run mcp:key-list [tenant-slug]
 //   npm run mcp:key-scopes <key-id | key-prefix> read|read,write
 //   npm run mcp:key-revoke <key-id | key-prefix>
@@ -30,7 +31,7 @@ const [, , command, ...args] = process.argv
 function usage(message?: string): never {
   if (message) console.error(`✗  ${message}\n`)
   console.error('Usage:')
-  console.error('  npm run mcp:key-create <tenant-slug> "<label>" [--write]')
+  console.error('  npm run mcp:key-create -- <tenant-slug> "<label>" [--write]')
   console.error('  npm run mcp:key-list [tenant-slug]')
   console.error('  npm run mcp:key-scopes <key-id | key-prefix> read|read,write')
   console.error('  npm run mcp:key-revoke <key-id | key-prefix>')
